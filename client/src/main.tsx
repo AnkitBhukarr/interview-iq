@@ -23,9 +23,10 @@ const DesignWorkspace = lazy(() => import('./pages/DesignWorkspace').then(m => (
 // The editor is large, so the problem workspace loads on demand.
 const CodingProblemPage = lazy(() => import('./pages/CodingProblem').then(m => ({ default: m.CodingProblemPage })));
 import './style.css';
+import { DemoNotice } from './components/DemoNotice';
 function Protected(){const{user,loading,error}=useAuth();const location=useLocation();if(loading)return <LoadingScreen/>;if(error)return <AccountLoadError/>;return user?<Layout/>:<Navigate to="/login" state={{from:location.pathname}} replace/>}
 function PublicAuth({register=false}:{register?:boolean}){const{user,loading,error}=useAuth();if(loading)return <LoadingScreen/>;if(error)return <AccountLoadError/>;return user?<Navigate to="/dashboard" replace/>:<AuthPage register={register}/>}
-function App(){return <AuthProvider><BrowserRouter><Routes>
+function App(){return <AuthProvider><BrowserRouter><DemoNotice/><Routes>
   <Route path="/account/recovery" element={<AccountRecovery/>}/><Route path="/passport/:publicId" element={<PublicPassport/>}/><Route path="/account/verify" element={<AccountRecovery verify/>}/>
   <Route path="/login" element={<PublicAuth/>}/><Route path="/register" element={<PublicAuth register/>}/>
   <Route element={<Protected/>}><Route path="/account" element={<Account/>}/><Route path="/billing" element={<BillingPage/>}/><Route path="/passport" element={<PassportPage/>}/><Route path="/dashboard" element={<Dashboard/>}/><Route path="/interview/new" element={<Setup/>}/><Route path="/interview/:id" element={<InterviewRoom/>}/><Route path="/interview/:id/results" element={<Results/>}/><Route path="/history" element={<History/>}/><Route path="/documents" element={<Documents/>}/><Route path="/learn" element={<Learn/>}/><Route path="/coding" element={<CodingList/>}/><Route path="/projects/:id" element={<ProjectPage/>}/><Route path="/design" element={<DesignList/>}/><Route path="/campus" element={<Campus/>}/><Route path="/org/:orgId" element={<OrgPage/>}/><Route path="/org/:orgId/cohorts/:cohortId" element={<CohortPage/>}/><Route path="/design/:id" element={<Suspense fallback={<LoadingScreen/>}><DesignWorkspace/></Suspense>}/><Route path="/coding/:id" element={<Suspense fallback={<LoadingScreen/>}><CodingProblemPage/></Suspense>}/></Route>

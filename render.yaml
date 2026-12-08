@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: interview-iq-demo
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    # NODE_ENV=production also applies while building, so dev dependencies (TypeScript, type packages) are
+    # included explicitly; install scripts are skipped (the test-only MongoDB download is not needed).
+    buildCommand: npm ci --include=dev --ignore-scripts && npm run build
+    startCommand: node dist/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_CLIENT
+        value: "false"
+      - key: BASIC_DEMO
+        value: "true"
+      - key: AI_PROVIDER
+        value: practice
+      - key: EMAIL_DELIVERY_ENABLED
+        value: "false"
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: CLIENT_ORIGIN
+        value: https://interview-iq-woad-eight.vercel.app
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: DELETION_LEDGER_MONGODB_URI
+        sync: false

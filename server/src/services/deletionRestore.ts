@@ -1,8 +1,20 @@
 import { Storage } from '@google-cloud/storage';
 import type { Db } from 'mongodb';
 import { ObjectId } from 'mongodb';
+import { withMongoLedger } from './mongoLedger.js';
 
 export type DeletionReceipt = { version: 1; userId: string; requestedAt: string };
+export async function readMongoDeletionLedger(): Promise<DeletionReceipt[]> {
+  return withMongoLedger(async (client, database) => {
+    const receipts: DeletionReceipt[] = [];
+    for await (const document of client.db(database).collection('receipts').find()) {
+      const { _id, ...receipt } = document;
+      receipts.push(parseReceipt(`receipts/v1/${_id}.json`, JSON.stringify(receipt)));
+    }
+    if (!receipts.length) throw new Error('Empty ledger: verify the database before promotion');
+    return receipts;
+  });
+}
 export function validateRestoreTarget(uri: string) {
   const target = new URL(uri);
   if (target.protocol !== 'mongodb:' || !['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname)

@@ -41,6 +41,10 @@ app.use('/api/billing/webhooks', billingWebhooks);
 const jsonBody = express.json({ limit: '100kb' });
 app.use((req, res, next) => (req.method === 'PUT' && /^\/api\/design\/sessions\/[^/]+\/draft$/.test(req.path) ? next() : jsonBody(req, res, next)));
 app.use(cookieParser());
+app.get('/api/deployment', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ basicDemo: process.env.BASIC_DEMO === 'true' });
+});
 // With cookie authentication, reject cross-origin browser writes.
 app.use((req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin && req.headers.origin !== origin) {

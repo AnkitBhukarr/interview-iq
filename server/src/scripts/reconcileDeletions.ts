@@ -1,13 +1,15 @@
 import { MongoClient } from 'mongodb';
-import { readDeletionLedger, reconcileDeletions, validateRestoreTarget } from '../services/deletionRestore.js';
+import { readDeletionLedger, readMongoDeletionLedger, reconcileDeletions, validateRestoreTarget } from '../services/deletionRestore.js';
 
 // Deliberately does not load .env or accept the application's MONGODB_URI.
 async function main() {
   const uri = process.env.RESTORE_MONGODB_URI;
   const bucket = process.env.DELETION_LEDGER_BUCKET;
-  if (process.argv.length !== 3 || process.argv[2] !== '--isolated-restore' || !uri || !bucket) throw new Error('Explicit isolated restore configuration required');
+  const mongoLedger = process.env.DELETION_LEDGER_MONGODB_URI;
+  if (process.argv.length !== 3 || process.argv[2] !== '--isolated-restore' || !uri || (!bucket && !mongoLedger)
+    || (bucket && mongoLedger)) throw new Error('Explicit isolated restore configuration required');
   validateRestoreTarget(uri);
-  const receipts = await readDeletionLedger(bucket);
+  const receipts = mongoLedger ? await readMongoDeletionLedger() : await readDeletionLedger(bucket!);
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000, directConnection: true });
   try {
     await client.connect();

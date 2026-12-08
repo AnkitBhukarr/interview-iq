@@ -1,11 +1,15 @@
 import { Storage } from '@google-cloud/storage';
 import { AccountDeletion } from '../models/Account.js';
 import { operationalEvent } from './monitoring.js';
+import { mongoLedgerConfig, withMongoLedger } from './mongoLedger.js';
 
 // ADC uses the Cloud Run service identity; no service-account keys are stored.
 const storage = new Storage({ retryOptions: { autoRetry: false } });
 export function ledgerBucket() {
   const bucket = process.env.DELETION_LEDGER_BUCKET?.trim();
+  const mongo = mongoLedgerConfig();
+  if (mongo && bucket) throw new Error('Configure only one deletion ledger provider');
+  if (mongo) return mongo.identifier;
   if (!bucket && process.env.NODE_ENV === 'production') throw new Error('Deletion ledger is required in production');
   if (bucket && !/^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$/.test(bucket)) throw new Error('Invalid deletion ledger bucket');
   return bucket;
@@ -15,6 +19,17 @@ export async function writeDeletionReceipt(userId: string, requestedAt: Date) {
   const bucket = ledgerBucket();
   if (!bucket) return false; // Local development only; never claim remote durability.
   const body = JSON.stringify({ version: 1, userId, requestedAt: requestedAt.toISOString() });
+  if (mongoLedgerConfig()) {
+    try {
+      await withMongoLedger((client, database) => client.db(database)
+        .collection<{ _id: string; version: number; userId: string; requestedAt: string }>('receipts')
+        .insertOne({ _id: userId, ...JSON.parse(body) }, { writeConcern: { w: 'majority' } }));
+    } catch (error) {
+      // The runtime credential grants INSERT only; the unique _id makes retries immutable.
+      if ((error as { code?: number }).code !== 11000) throw new Error('Deletion ledger unavailable');
+    }
+    return true;
+  }
   try {
     await storage.bucket(bucket).file(`receipts/v1/${userId}.json`).save(body, {
       resumable: false, timeout: 5000, validation: 'crc32c',
