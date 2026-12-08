@@ -90,6 +90,6 @@ export function PublicPassport() {
       <RecordView record={c.credentialSubject.practiceRecord}/>
     </>}
     <p className="alert warning"><CircleAlert size={16}/> {data.disclaimer}</p>
-    <p className="muted">This is a W3C Verifiable Credential with an Ed25519 Data Integrity proof (eddsa-jcs-2022). <Link to="/login">Interview IQ</Link></p>
+    <p className="muted">This is a W3C Verifiable Credential with an Ed25519 Data Integrity proof (eddsa-jcs-2022). <Link to="/">Interview IQ</Link></p>
   </main>;
 }

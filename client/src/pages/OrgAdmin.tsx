@@ -30,12 +30,12 @@ export function OrgPage() {
   const [members, setMembers] = useState<{ members: OrgMember[]; invitations: OrgInvitation[] } | null>(null);
   const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false);
   const [cohortName, setCohortName] = useState(''); const [csv, setCsv] = useState(''); const [imported, setImported] = useState<ImportResult | null>(null);
-  const [settings, setSettings] = useState({ name: '', displayName: '', accentColor: '#8266f2' }); const [confirmName, setConfirmName] = useState('');
+  const [settings, setSettings] = useState({ name: '', displayName: '', accentColor: '#3f74ff' }); const [confirmName, setConfirmName] = useState('');
   const staff = detail && detail.org.role !== 'student'; const admin = detail?.org.role === 'admin';
 
   const loadMembers = useCallback(async () => { try { setMembers(await api(`/orgs/${orgId}/members`)); } catch (e) { setError((e as Error).message); } }, [orgId]);
   useEffect(() => { if (staff) void loadMembers(); }, [staff, loadMembers]);
-  useEffect(() => { if (detail) setSettings({ name: detail.org.name, displayName: detail.org.branding?.displayName ?? '', accentColor: detail.org.branding?.accentColor ?? '#8266f2' }); }, [detail]);
+  useEffect(() => { if (detail) setSettings({ name: detail.org.name, displayName: detail.org.branding?.displayName ?? '', accentColor: detail.org.branding?.accentColor ?? '#3f74ff' }); }, [detail]);
 
   async function run<T>(action: () => Promise<T>, done?: string) {
     setBusy(true); setError(''); setNotice('');
