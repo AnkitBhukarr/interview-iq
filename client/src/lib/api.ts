@@ -3,7 +3,7 @@ export type DocumentKind = 'resume' | 'job_description';
 export interface CodeReference { projectId: string; path: string; symbol: string; kind: string; startLine: number; endLine: number; excerpt: string; referenced: 'model' | 'added' }
 export interface QuestionGrounding { documentIds: string[]; source?: { documentId: string; kind: DocumentKind; quote: string; start: number; end: number }; code?: CodeReference }
 export interface CandidateDocument { id: string; kind: DocumentKind; title: string; chars: number; createdAt: string; deleting?: boolean; text?: string }
-export interface Turn { question: string; answer: string; topic: string; answeredAt: string; elapsedSeconds?: number; pausedSeconds?: number; overTime?: boolean; grounding?: QuestionGrounding }
+export interface Turn { question: string; answer: string; topic: string; answeredAt: string; elapsedSeconds?: number; pausedSeconds?: number; overTime?: boolean; grounding?: QuestionGrounding; modelAnswer?: string }
 export interface Feedback {
   source: 'ai' | 'practice'; score: number | null; summary: string;
   strengths: string[]; improvements: string[]; nextSteps: string[];

@@ -11,17 +11,19 @@ process.env.JWT_SECRET = 'evidence-test-secret-longer-than-thirty-two-characters
 const { app } = await import('../src/app.js');
 const owner = request.agent(app);
 const requests: any[] = [];
+let failModelAnswers = false;
 const gateway = createServer(async (req, res) => {
   let body = ''; for await (const chunk of req) body += chunk;
   const parsed = JSON.parse(body); requests.push(parsed);
   const input = JSON.parse(parsed.messages[1].content);
-  const value = input.turns ? { overall: { summary: 'You compared the structures clearly.', improvements: ['Name a concrete use case.'], nextSteps: ['Practise explaining insertion cost.'],
+  if (input.modelAnswerFor && failModelAnswers) { res.writeHead(503); res.end(JSON.stringify({ error: { message: 'unavailable' } })); return; }
+  const value = input.modelAnswerFor ? { answer: `Model answer to: ${input.modelAnswerFor}` } : input.turns ? { overall: { summary: 'You compared the structures clearly.', improvements: ['Name a concrete use case.'], nextSteps: ['Practise explaining insertion cost.'],
       strengths: [{ text: 'Clear comparison', quote: input.turns[0].answer.split('.')[0] }, { text: 'Invented strength', quote: 'I led a team of ten' }] },
     answers: input.turns.map((turn: any) => ({ questionIndex: turn.questionIndex,
     verdict: turn.questionIndex === 0 ? 'correct' : 'not_answered', verdictReason: 'Reason for the verdict.', keyPoints: ['Indexed access is O(1)', 'Lists need traversal'], tip: 'Mention insertion cost.',
     criteria: input.rubric.criteria.map((c: any, i: number) => ({ criterionId: c.id, score: 4,
       quote: i === 0 ? 'fabricated evidence' : turn.answer, rationale: 'The answer states a comparison.', improvement: 'Add a concrete example.' })) })) }
-    : { question: `Explain array access, question ${input.questionNumber}.`, topic: 'DSA' };
+    : { question: `Explain array access, question ${input.questionNumber}${input.topic === 'DSA' ? '' : ` (${input.topic})`}.`, topic: 'DSA' };
   res.setHeader('content-type', 'application/json');
   res.end(JSON.stringify({ id: 'chatcmpl_test', object: 'chat.completion', created: 1, model: parsed.model + '-resolved',
     choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify(value), refusal: null }, finish_reason: 'stop' }],
@@ -61,13 +63,20 @@ it('persists provider provenance and verified scorecards through the real HTTP g
   expect(saved.feedback.strengths).toEqual(['Clear comparison — “Arrays provide indexed access”']);
   expect(saved.feedback.summary).toMatch(/^You compared the structures clearly\./);
   expect(saved.feedback).toMatchObject({ improvements: ['Name a concrete use case.'], nextSteps: ['Practise explaining insertion cost.'] });
-  expect(requests).toHaveLength(3);
+  // Two questions, two model answers (one per answered question, written from the question alone) and one evaluation.
+  expect(requests).toHaveLength(5);
   const attempts = await AIUsage.find({ interviewId: id }).lean();
-  expect(attempts).toHaveLength(3);
+  expect(attempts).toHaveLength(5);
   expect(attempts.every(a => a.status === 'succeeded' && a.inputTokens === 50 && a.outputTokens === 60)).toBe(true);
-  expect(attempts.map(a => a.slot).sort()).toEqual(['interviewer', 'interviewer', 'judge']);
-  expect(JSON.parse(requests[2].messages[1].content).turns[0].answer.length).toBeGreaterThan(2500);
-  expect(requests[2].model).toBe('iq-judge');
+  expect(attempts.map(a => a.slot).sort()).toEqual(['interviewer', 'interviewer', 'interviewer', 'interviewer', 'judge']);
+  const judged = requests.filter(r => r.model === 'iq-judge');
+  expect(judged).toHaveLength(1);
+  expect(JSON.parse(judged[0].messages[1].content).turns[0].answer.length).toBeGreaterThan(2500);
+  const modelAnswerInputs = requests.map(r => JSON.parse(r.messages[1].content)).filter(input => input.modelAnswerFor);
+  expect(modelAnswerInputs.map(input => input.modelAnswerFor)).toEqual(saved.turns.map((t: any) => t.question));
+  expect(modelAnswerInputs.every(input => !JSON.stringify(input).includes('Arrays provide') && !JSON.stringify(input).includes('Linked lists require'))).toBe(true);
+  expect(saved.turns.map((t: any) => t.modelAnswer)).toEqual(saved.turns.map((t: any) => `Model answer to: ${t.question}`));
+  expect(saved.turns[1].modelAnswerGeneration).toMatchObject({ promptVersion: 'model-answer.v1', model: 'iq-interviewer-resolved' });
   const history = (await owner.get('/api/interviews').expect(200)).body.interviews;
   expect(history[0].feedback.score).toBe(64);
   expect(history[0].feedback.answers).toBeUndefined();
@@ -75,4 +84,19 @@ it('persists provider provenance and verified scorecards through the real HTTP g
   const stranger = request.agent(app);
   await stranger.post('/api/auth/register').send({ name: 'Stranger', email: 'stranger-evidence@example.test', password: 'test-password' }).expect(201);
   await stranger.get(`/api/interviews/${id}`).expect(404);
+});
+
+it('never holds up the next question when the model answer cannot be written', async () => {
+  failModelAnswers = true;
+  try {
+    const started = await owner.post('/api/interviews').send({ role: 'Developer', type: 'Technical', difficulty: 'Beginner', topic: 'Arrays', totalQuestions: 2 }).expect(201);
+    const id = started.body.interview._id;
+    await owner.post(`/api/interviews/${id}/answer`).send({ answer: 'Arrays give constant-time indexed access.', questionIndex: 0, submissionId: 'fail-0' }).expect(202);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await processNextInterviewJob();
+    const saved = (await owner.get(`/api/interviews/${id}`).expect(200)).body.interview;
+    expect(saved.processingState).toBe('ready');
+    expect(saved.currentQuestion).toBe('Explain array access, question 2 (Arrays).');
+    expect(saved.turns[0].modelAnswer).toBeUndefined();
+  } finally { failModelAnswers = false; vi.restoreAllMocks(); }
 });

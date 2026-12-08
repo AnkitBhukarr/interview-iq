@@ -28,7 +28,7 @@ const gateway = createServer(async (req, res) => {
   const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   const input = JSON.parse(parsed.messages[1].content);
   calls.push({ system: parsed.messages[0].content, input });
-  const value = input.turns
+  const value = input.modelAnswerFor ? { answer: 'Compare the options by time, memory and simplicity, then pick one.' } : input.turns
     ? { overall: { summary: 'Solid basics; compare alternatives more.', strengths: [], improvements: ['Compare alternatives.'], nextSteps: ['Practise trade-offs.'] },
       answers: input.turns.map((t: any) => ({ questionIndex: t.questionIndex, verdict: 'partly_correct', verdictReason: 'Mostly right.', keyPoints: ['Point one', 'Point two'],
         tip: 'Add a trade-off.', criteria: input.rubric.criteria.map((c: any) => ({ criterionId: c.id, score: judgeScores[c.id] ?? null,
@@ -206,7 +206,11 @@ it('runs a focused drill in a company style, then updates skill estimates and th
     await owner.post(`/api/interviews/${created._id}/answer`).send({ answer: ANSWER, questionIndex, submissionId: `drill-${questionIndex}` }).expect(202);
     await processNextInterviewJob();
   }
-  expect(calls[1].system).toContain('Practice drill'); // the worker keeps the focus for later questions
+  const questions = calls.filter(c => c.input.questionNumber !== undefined);
+  expect(questions).toHaveLength(2);
+  expect(questions[1].system).toContain('Practice drill'); // the worker keeps the focus for later questions
+  // Model answers explain the question; they are not drill questions.
+  expect(calls.filter(c => c.input.modelAnswerFor).every(c => !c.system.includes('Practice drill'))).toBe(true);
   const done = (await owner.get(`/api/interviews/${created._id}`).expect(200)).body.interview;
   expect(done.status).toBe('completed');
   // The worker rebuilt the estimates as soon as the interview was scored.

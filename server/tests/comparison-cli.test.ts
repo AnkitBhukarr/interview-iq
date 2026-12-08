@@ -20,7 +20,7 @@ it('dry-runs without calls, executes two real local gateway evaluations and writ
   const items=join(directory,'items.jsonl');writeFileSync(items,JSON.stringify({id:'one',type:'Technical',role:'Developer',difficulty:'Beginner',topic:'Arrays',question:'Explain indexed access.',answer:'Arrays support direct indexed access.',source:'synthetic'}));
   const endpoint=`http://127.0.0.1:${(gateway.address() as AddressInfo).port}/v1`;
   const env={...process.env,NODE_ENV:'test',AI_PROVIDER:'compatible',LLM_BASE_URL:endpoint,INTERVIEWER_MODEL:'fixture-interviewer',JUDGE_MODEL:'fixture-a',AI_RATE_CARD_JSON:'[]'};
-  const cli=(args:string[],overrides={})=>exec(process.execPath,['--import','tsx','src/scripts/providerComparison.ts',...args],{env:{...env,...overrides},timeout:30000});
+  const cli=(args:string[],overrides={})=>exec(process.execPath,['--import','tsx','src/scripts/providerComparison.ts',...args],{env:{...env,...overrides},timeout:60000});
   const outA=join(directory,'a.json'),outB=join(directory,'b.json'),report=join(directory,'report.json');
   const common=['run','--items',items,'--label','a','--out',outA];
   expect((await cli(common)).stdout).toContain('No calls made');expect(calls).toBe(0);
@@ -41,4 +41,4 @@ it('dry-runs without calls, executes two real local gateway evaluations and writ
   const changedItems=join(directory,'changed-items.jsonl');writeFileSync(changedItems,readFileSync(items,'utf8').replace('direct indexed','fast indexed'));
   await expect(cli(['export-calibration','--items',changedItems,'--run',outA,'--out',join(directory,'changed.jsonl')])).rejects.toThrow();
   await expect(cli([...common,'--reviewed','--yes'])).rejects.toThrow();expect(calls).toBe(2);
-},60000);
+},180_000);

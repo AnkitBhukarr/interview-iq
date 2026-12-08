@@ -37,6 +37,9 @@ export type AnswerTurn = {
   elapsedSeconds?: number;
   pausedSeconds?: number;
   overTime?: boolean;
+  // AI interviews only: a correct (technical) or example (behavioral, HR) answer, shown once this question is answered.
+  modelAnswer?: string;
+  modelAnswerGeneration?: GenerationMetadata;
 };
 export type InterviewFeedback = {
   source: 'ai' | 'practice';
@@ -198,6 +201,8 @@ const turnSchema = new Schema<AnswerTurn>({
   elapsedSeconds: { type: Number, min: 0 },
   pausedSeconds: { type: Number, min: 0 },
   overTime: { type: Boolean },
+  modelAnswer: { type: String, maxlength: 2500 },
+  modelAnswerGeneration: { type: generationSchema },
 }, { _id: false });
 
 const feedbackSchema = new Schema<InterviewFeedback>({

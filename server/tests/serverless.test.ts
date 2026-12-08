@@ -41,7 +41,7 @@ describe('Vercel Function entry', () => {
     }
     expect(state.processingState).toBe('ready');
     expect(state.turns).toHaveLength(1);
-  });
+  }, 20_000); // registration hashing and polling need more than 5 s when the whole suite runs in parallel
 
   it('runs the daily cron drain only with the configured secret', async () => {
     delete process.env.CRON_SECRET;

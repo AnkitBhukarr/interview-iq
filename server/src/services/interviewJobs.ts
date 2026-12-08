@@ -2,7 +2,7 @@ import { ConsentRequiredError } from './providerConsent.js';
 import { operationalEvent } from './monitoring.js';
 import { randomUUID } from 'node:crypto';
 import { Interview } from '../models/Interview.js';
-import { evaluateInterview, generateQuestion } from './ai.js';
+import { evaluateInterview, generateQuestion, writeModelAnswer } from './ai.js';
 import { consumeAIQuota, QuotaError } from './quotas.js';
 import { processAccountDeletions } from './account.js';
 import { processNextChallengeJob } from './challenges.js';
@@ -42,6 +42,18 @@ export async function processNextInterviewJob(): Promise<boolean> {
     const context = { role: doc.role, type: doc.type, difficulty: doc.difficulty, language: doc.language, style: doc.style, focusSkills: doc.focusSkills,
       topic: doc.topic, history: doc.turns, mode: doc.mode, usageContext: { userId: doc.userId.toString(), interviewId: doc.id } };
     const finished = doc.turns.length >= doc.totalQuestions;
+    // The answer to the question just answered is written alongside the next question (or the feedback). It is
+    // optional: a failure leaves it out and never holds up the interview, except a withdrawn AI permission.
+    const last = doc.turns.length - 1;
+    const modelAnswer = doc.mode === 'ai' && last >= 0 && !doc.turns[last].modelAnswer
+      ? writeModelAnswer({ usageContext: context.usageContext, role: doc.role, type: doc.type, difficulty: doc.difficulty, topic: doc.topic,
+        question: doc.turns[last].question, language: doc.language }).catch(err => {
+        if (err instanceof ConsentRequiredError) throw err;
+        operationalEvent('model_answer_failure', 'WARNING'); return null;
+      })
+      : Promise.resolve(null);
+    // If the next question fails first, this promise is never awaited; keep its rejection from going unhandled.
+    modelAnswer.catch(() => {});
     // Documents never go to the judge; only questions are tailored.
     const documents = finished || doc.mode !== 'ai' ? [] : await groundingDocuments(doc.userId, doc.documentIds ?? []);
     const project = finished || doc.mode !== 'ai' || !doc.projectId ? null : await liveProject(doc.userId, doc.projectId);
@@ -52,12 +64,14 @@ export async function processNextInterviewJob(): Promise<boolean> {
         currentQuestionGeneration: question.generation, questionStartedAt: new Date(), pausedMs: 0,
         ...(question.grounding ? { currentQuestionGrounding: question.grounding } : {}) }
       : { status: 'completed', completedAt: new Date(), feedback: await evaluateInterview(context) };
+    const written = await modelAnswer;
+    const answerFields = written ? { [`turns.${last}.modelAnswer`]: written.answer, [`turns.${last}.modelAnswerGeneration`]: written.generation } : {};
     // The question clock starts when the next question is ready, so processing time is never counted.
     // A document deleted while this ran is no longer listed, so the write misses and the job requeues without it.
     // A project deleted while this ran is no longer linked, so the write misses and the job requeues without it.
     const saved = await Interview.updateOne({ ...fence, ...(documents.length ? { documentIds: { $all: documents.map(d => d.id) } } : {}),
       ...(codeProject ? { projectId: codeProject } : {}) },
-      { $set: { ...result, processingState: 'ready' },
+      { $set: { ...result, ...answerFields, processingState: 'ready' },
         $unset: { jobLeaseToken: 1, jobLeaseUntil: 1, jobNextAttemptAt: 1, processingError: 1, pausedAt: 1,
           ...(question && !question.grounding ? { currentQuestionGrounding: 1 } : {}) } }, { runValidators: true });
     if (!saved.matchedCount && (documents.length || codeProject)) await Interview.updateOne(fence, { $set: { processingState: 'queued', jobNextAttemptAt: new Date() },

@@ -75,7 +75,8 @@ const gateway = createServer(async (req, res) => {
   if (input.candidateExplanation && failNextCodingReview) {
     failNextCodingReview = false; res.writeHead(503); res.end(JSON.stringify({ error: 'Test provider unavailable' })); return;
   }
-  const value = input.constraint ? { question: `${input.constraint} How does \`${input.design.components[0]?.label ?? 'your design'}\` cope?` }
+  const value = input.modelAnswerFor ? { answer: 'Arrays keep elements next to each other, so the address of any index is computed directly and a read is O(1). A linked list must follow pointers from the head, so reaching an index is O(n).' }
+    : input.constraint ? { question: `${input.constraint} How does \`${input.design.components[0]?.label ?? 'your design'}\` cope?` }
     : input.candidateText ? { summary: 'A sensible first design; failure handling needs more detail.', criteria: ['requirements', 'architecture', 'data', 'scale', 'reliability', 'tradeoffs'].map((criterionId, i) =>
       ({ criterionId, score: i < 4 ? 4 : null, quote: i < 4 ? input.candidateText.split('\n')[0] : null, rationale: i < 4 ? 'Shown in the design.' : '', improvement: i < 4 ? 'Explain the failure path.' : null })) }
     : input.target ? { question: `Why does ${input.target.name} in ${input.target.path} work this way? (question ${input.questionNumber})`, topic: 'Project' }
@@ -117,7 +118,8 @@ host.post('/__test/account-links', requireAuth, async (req, res) => {
 host.post('/__test/seed-evidence', requireAuth, async (req, res) => {
   const turns = [0, 1].map(i => ({ question: `Explain indexed access ${i + 1}.`,
     answer: '🙂 Arrays allow indexed access. <script>alert("untrusted")</script> Linked lists require traversal.',
-    topic: 'DSA', answeredAt: new Date(), questionIndex: i, submissionId: `fixture-${i}` }));
+    topic: 'DSA', answeredAt: new Date(), questionIndex: i, submissionId: `fixture-${i}`,
+    ...(i === 0 ? { modelAnswer: 'Arrays give O(1) indexed reads because each address is computed from the index.' } : {}) }));
   const rubric = rubricFor('Technical');
   const overall = { summary: 'You named indexed access but did not compare the two structures fully.', improvements: ['Compare insertion and lookup costs.'],
     nextSteps: ['Explain arrays versus linked lists aloud in two minutes.'], strengths: [{ text: 'Names indexed access', quote: 'Arrays allow indexed access.' }] };

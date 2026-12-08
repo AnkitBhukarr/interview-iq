@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AnswerReview, AnswerRewrite, CriterionRating, Feedback, ScoreChallenge, StarCheck, Turn, Verdict } from '../lib/api';
 import { TurnTiming } from './Timing';
 import { QuestionSource } from './Grounding';
+import { ModelAnswer } from './ModelAnswer';
 
 export function RubricGuide({ rubric }: { rubric: NonNullable<Feedback['rubric']> }) {
   return <details className="card rubric-guide">
@@ -137,6 +138,7 @@ export function EvidenceReview({ turn, index, criteria, review, technical = true
       {verified ? <>{turn.answer.slice(0, evidence.start)}<mark>{evidence.quote}</mark>{turn.answer.slice(evidence.end)}</> : turn.answer}
     </div>
     {review && <AnswerVerdict review={review} index={index} technical={technical} />}
+    {turn.modelAnswer && <ModelAnswer text={turn.modelAnswer} index={index} technical={technical} />}
     <div className="criteria-grid">{criteria.map(c => <section className="criterion-card" key={c.criterionId}>
       <div className="criterion-heading"><h5>{c.label}</h5><strong>{c.score === null ? 'Insufficient evidence' : `${c.score} / 5`}</strong></div>
       {c.revisedBy && <span className="revised-tag">Revised after second AI review</span>}

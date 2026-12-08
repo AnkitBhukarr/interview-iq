@@ -8,6 +8,7 @@ import { ReadAloud, VoiceAnswer } from '../components/Voice';
 import { QuestionSource } from '../components/Grounding';
 import { CameraCoach } from '../components/CameraCoach';
 import { InterviewerAvatar } from '../components/InterviewerAvatar';
+import { ModelAnswer } from '../components/ModelAnswer';
 import { getPref, setPref } from '../lib/recordings';
 import { sendFeatureEvent } from '../lib/api';
 type InterviewResponse = { interview: InterviewModel; mode: Mode; serverNow?: string };
@@ -60,11 +61,16 @@ export function InterviewRoom() {
   const timeUp = !!limit && elapsed !== null && elapsed >= limit;
   const current=Math.min(interview.turns.length+1, interview.totalQuestions);
   const pct=Math.min(100,Math.round((interview.turns.length/interview.totalQuestions)*100));
+  // After each answer (AI interviews), the answer to the question just answered appears above the next one.
+  // In a timed round it starts folded, because the next question's clock is already running.
+  const technical=interview.type==='Technical';
+  const lastTurn=interview.turns.at(-1);
   return <div className="page-enter interview-page">
     <div className="interview-head"><Link className="back-link" to="/dashboard"><ArrowLeft size={16}/> Dashboard</Link><div className="interview-live"><span className="live-circle"/> {interview.purpose==='drill'?'Practice drill':mode==='ai'?'AI interview':'Guided practice'} <span className="session-divider">·</span> {interview.type}{interview.style&&interview.style!=='general'&&<><span className="session-divider">·</span> {STYLE_LABELS[interview.style]} style</>}{interview.language&&interview.language!=='en'&&<><span className="session-divider">·</span> <span lang={SPEECH_LANG[interview.language]}>{LANGUAGE_LABELS[interview.language]}</span></>}</div></div>
     <div className="page-heading"><div><h1>{interview.role}</h1><p>{interview.topic} · {interview.difficulty} · Question {current} of {interview.totalQuestions}{limit?` · ${clock(limit)} per question`:''}</p></div><span className="status-chip"><Clock3 size={14}/> In progress</span></div>
     <div className="progress-top"><span>Interview progress</span><b>{pct}% complete</b></div><div className="progress-track"><div style={{width:`${pct}%`}}/></div>
     <div className="interview-layout"><section className="interview-main">
+      {!waiting && lastTurn?.modelAnswer && <ModelAnswer key={interview.turns.length} text={lastTurn.modelAnswer} index={interview.turns.length-1} technical={technical} open={!limit}/>}
       {!waiting && limit && elapsed !== null && <QuestionTimer limit={limit} elapsed={elapsed} paused={paused} busy={busy} onPause={()=>post('pause')}/>}
       {!waiting && paused && <PausedCard busy={busy} onResume={()=>post('resume')}/>}
       {!waiting && paused && error && <div className="alert error" role="alert">{error}</div>}
@@ -81,7 +87,7 @@ export function InterviewRoom() {
       </div>}
     </section><aside className="interview-aside"><CameraCoach interviewId={interview._id} questionIndex={interview.turns.length} question={interview.currentQuestion} active={!waiting && !paused && interview.status!=='completed'}/><div className="card session-card"><h3>Session overview</h3><div className="session-stat"><span>Role</span><b>{interview.role}</b></div><div className="session-stat"><span>Type</span><b>{interview.type}</b></div><div className="session-stat"><span>Difficulty</span><b>{interview.difficulty}</b></div>{limit&&<div className="session-stat"><span>Timing</span><b>{clock(limit)} per question</b></div>}<div className="session-stat"><span>Progress</span><b>{interview.turns.length} / {interview.totalQuestions} answered</b></div><div className="tiny-steps">{Array.from({length:interview.totalQuestions},(_,i)=><span key={i} className={i<interview.turns.length?'done':i===interview.turns.length?'current':''}>{i<interview.turns.length?<CircleCheck size={14}/>:i+1}</span>)}</div></div>
       <div className="hint-box"><Sparkles size={18}/><span>{mode==='ai'?'Your follow-up questions adapt to what you say.':'Practice mode uses curated questions. Choose AI in setup for freshly generated, adaptive questions and scores.'}</span></div>
-      {interview.turns.length>0&&<div className="card prior-card"><h3>Answered questions</h3>{interview.turns.map((t,i)=><details key={i}><summary><CircleCheck size={16}/> Question {i+1} <ArrowRight size={14}/></summary><p>{t.question}</p><blockquote>{t.answer}</blockquote></details>)}</div>}
+      {interview.turns.length>0&&<div className="card prior-card"><h3>Answered questions</h3>{interview.turns.map((t,i)=><details key={i}><summary><CircleCheck size={16}/> Question {i+1} <ArrowRight size={14}/></summary><p>{t.question}</p><blockquote>{t.answer}</blockquote>{t.modelAnswer&&<p className="prior-model-answer"><b>{technical?'Correct answer':'Example answer'}:</b> {t.modelAnswer}</p>}</details>)}</div>}
     </aside></div>
   </div>;
 }

@@ -29,7 +29,9 @@ const gateway = createServer(async (req, res) => {
   const input = JSON.parse(parsed.messages[1].content);
   calls.push({ system: parsed.messages[0].content, input });
   let value: unknown;
-  if (input.turns) {
+  if (input.modelAnswerFor) {
+    value = { answer: 'A model answer written from the question alone.' };
+  } else if (input.turns) {
     value = { overall: { summary: 'A reasonable start with room for detail.', strengths: [], improvements: ['Add concrete examples.'], nextSteps: ['Practise one more question on this topic.'] }, answers: input.turns.map((turn: any) => ({ questionIndex: turn.questionIndex, verdict: 'partly_correct', verdictReason: 'It covers part of the question.', keyPoints: ['State the approach', 'Give the complexity'], tip: 'Add a concrete example.',
       criteria: input.rubric.criteria.map((c: any) => ({ criterionId: c.id, score: 3, quote: turn.answer, rationale: 'Some evidence.', improvement: 'Be specific.' })) })) };
   } else if (input.documents) {
@@ -127,7 +129,11 @@ it('tailors questions to the chosen documents and shows the verified line each c
   interview = await answer(created._id, 1);
   interview = await answer(created._id, 2);
   expect(interview.status).toBe('completed');
-  const judge = calls.at(-1)!;
+  const judge = calls.find(c => c.input.turns)!;
+  // Model answers see only the question: never the documents or the candidate's answers.
+  const modelAnswers = calls.filter(c => c.input.modelAnswerFor);
+  expect(modelAnswers).toHaveLength(3);
+  expect(modelAnswers.every(c => !c.input.documents && !JSON.stringify(c.input).includes('Skills: TypeScript'))).toBe(true);
   expect(judge.input.turns).toHaveLength(3);
   expect(judge.input.documents).toBeUndefined();
   expect(JSON.stringify(judge.input)).not.toContain('Skills: TypeScript');

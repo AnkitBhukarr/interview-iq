@@ -29,7 +29,7 @@ every 30 s per instance and by the daily cron.
 | `JWT_SECRET` | random, at least 32 characters (sensitive) |
 | `CRON_SECRET` | random, at least 32 characters (sensitive); Vercel sends it to the cron path |
 | `CLIENT_ORIGIN` | `https://interview-iq-woad-eight.vercel.app` (exact production origin) |
-| `BASIC_DEMO` | `true` (shows the demo notice) |
+| `BASIC_DEMO` | `false` (set `true` to show the demo-limitations notice above every page) |
 | `AI_PROVIDER` | `practice`, or `compatible` with Groq (below) |
 | `EMAIL_DELIVERY_ENABLED` | `false` |
 | `TRUST_PROXY_HOPS` | `1` |
@@ -64,7 +64,9 @@ docs); the API needs them. The two slots use different models so each has its ow
 each allows 30 requests and 8K tokens a minute, 1K requests and 200K tokens a day; whisper allows 20 requests a
 minute and 2K a day (December 2026). That suits personal practice and a few testers, not a public launch. A failed
 call is logged with its slot, model, HTTP status, provider error code and finish reason (never its text).
-Turn on Zero Data Retention in GroqCloud → Data Controls. The demo notice then says AI interviews are on.
+Turn on Zero Data Retention in GroqCloud → Data Controls. With `BASIC_DEMO=true`, the demo notice then says AI interviews are on. After each answer in an AI interview, the
+question just answered also gets a correct answer (technical) or an example answer (behavioral, HR), written by the
+interviewer model from the question alone and shown above the next question and on the results page.
 
 ## Not available on this demo
 

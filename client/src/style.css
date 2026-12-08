@@ -458,3 +458,15 @@ h1,h2{font-weight:700}
 body:has(.sidebar) .demo-notice{margin-left:264px}
 @media(max-width:1150px){body:has(.sidebar) .demo-notice{margin-left:228px}}
 @media(max-width:870px){body:has(.sidebar) .demo-notice{margin-left:8px}}
+/* Correct or example answer, shown after a question is answered (AI interviews). */
+.model-answer{margin:0 0 16px;padding:14px 16px;border:1px solid #3f74ff55;border-radius:12px;background:linear-gradient(180deg,#3f74ff14,#3f74ff06),#0d0e10}
+.model-answer summary{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:700;color:#fff;list-style:none}
+.model-answer summary::-webkit-details-marker{display:none}
+.model-answer summary svg{color:#8fb4ff;flex:none}
+.model-answer summary::after{content:'Show';margin-left:auto;font-size:12px;font-weight:600;color:#8fb4ff}
+.model-answer[open] summary::after{content:'Hide'}
+.model-answer p{margin:10px 0 0;font-size:14px;line-height:1.65;color:#e6e8ee;white-space:pre-line}
+.model-answer .model-answer-note{margin-top:8px;font-size:12px;color:#9a9ca3}
+.evidence-review .model-answer{margin:14px 0 16px}
+.prior-model-answer{margin:8px 0 0;font-size:13px;line-height:1.55;color:#c9ccd4}
+.prior-model-answer b{color:#8fb4ff}

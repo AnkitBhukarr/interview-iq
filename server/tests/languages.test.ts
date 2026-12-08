@@ -23,7 +23,7 @@ const gateway = createServer(async (req, res) => {
   const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   const input = JSON.parse(parsed.messages[1].content);
   calls.push({ system: parsed.messages[0].content, input });
-  const value = input.turns
+  const value = input.modelAnswerFor ? { answer: 'Hash map से duplicate numbers एक pass में मिलते हैं।' } : input.turns
     ? { overall: { summary: 'आपने सही approach बताया।', strengths: [{ text: 'सही data structure', quote: 'hash map का उपयोग' }], improvements: ['Complexity और trade-off बताइए।'], nextSteps: ['एक और सवाल का अभ्यास करें।'] },
       answers: input.turns.map((t: any) => ({ questionIndex: t.questionIndex, verdict: 'partly_correct', verdictReason: 'Approach सही है पर trade-off नहीं बताया।',
         keyPoints: ['Hash map lookup O(1)', 'Memory trade-off'], tip: 'एक example जोड़िए।',
@@ -61,14 +61,15 @@ it('runs a Hindi interview end to end with the language instruction on every pro
   }
   const done = (await owner.get(`/api/interviews/${created._id}`).expect(200)).body.interview;
   expect(done.status).toBe('completed');
-  expect(calls).toHaveLength(3);
+  expect(calls).toHaveLength(5); // two questions, two model answers, one evaluation
   for (const call of calls) expect(call.system).toMatch(/Hindi using Devanagari script/);
   expect(done.feedback.answers[0].review.reason).toMatch(/trade-off/);
   expect(done.feedback.answers[0].criteria[0].evidence.quote).toBe(HINDI_ANSWER);
   expect(done.feedback.strengths).toEqual(['सही data structure — “hash map का उपयोग”']);
   expect(done.feedback.generation.promptVersion).toBe('evidence-judge.v2+hi');
   const versions = (await AIUsage.find({ interviewId: created._id }).lean()).map(a => a.promptVersion).sort();
-  expect(versions).toEqual(['evidence-judge.v2+hi', 'interviewer.v3+hi', 'interviewer.v3+hi']);
+  expect(versions).toEqual(['evidence-judge.v2+hi', 'interviewer.v3+hi', 'interviewer.v3+hi', 'model-answer.v1+hi', 'model-answer.v1+hi']);
+  expect(done.turns.map((t: any) => t.modelAnswer)).toEqual(['Hash map से duplicate numbers एक pass में मिलते हैं।', 'Hash map से duplicate numbers एक pass में मिलते हैं।']);
 
   // This stand-in model does not implement rewrites (the request fails), but the prompt it received must be in Hindi.
   calls.length = 0;
