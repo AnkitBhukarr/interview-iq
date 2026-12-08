@@ -1,5 +1,9 @@
 # Free Render + Atlas demo
 
+> **Current hosting (8 December 2026):** the API runs as a Vercel Function in the same Vercel project as the
+> website, because Render asked for payment details even for its free plan. See docs/VERCEL.md. The Atlas steps
+> below still apply; `render.yaml` remains as an alternative host.
+
 This is a new, separate demo database. Existing Google Cloud users, interviews, snapshots and deletion
 receipts are not imported or removed. Use sample content; this demo is not a production data migration.
 

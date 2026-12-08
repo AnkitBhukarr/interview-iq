@@ -105,3 +105,20 @@ export function startInterviewWorker() {
   tick(); // Immediately recover durable work on startup.
   return async () => { stopped = true; clearTimeout(timer); await running; };
 }
+
+// Serverless hosts (Vercel Functions) have no long-running loop. Instead, each request drains queued work after
+// its response is sent, within a time budget. Jobs are claimed with leases, so parallel instances never double-process.
+// One drain at a time per instance; account deletions (heavier queries, 60 s drain window) at most every 30 s.
+let draining: Promise<void> | undefined;
+let lastDeletionSweep = 0;
+export function drainBackgroundWork(budgetMs = 60_000): Promise<void> {
+  draining ??= (async () => {
+    const until = Date.now() + budgetMs;
+    try {
+      if (Date.now() - lastDeletionSweep >= 30_000) { lastDeletionSweep = Date.now(); await processAccountDeletions(); }
+      while (Date.now() < until && (await processNextInterviewJob() || await processNextChallengeJob())) { /* keep draining */ }
+    } catch { operationalEvent('worker_database_error', 'ERROR'); }
+  })().finally(() => { draining = undefined; });
+  return draining;
+}
+export function resetDrainStateForTests() { draining = undefined; lastDeletionSweep = 0; }

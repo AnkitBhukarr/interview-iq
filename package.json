@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "description": "Root manifest for Vercel only: api/index.js is an ES module. The app lives in client/ and server/.",
+  "type": "module",
+  "engines": { "node": "24.x" }
+}
