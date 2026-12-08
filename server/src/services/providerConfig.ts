@@ -9,13 +9,18 @@ export const LOCAL_TRANSCRIPTION_URL = 'http://127.0.0.1:8000/v1';
 const loopbackHosts = ['localhost', '127.0.0.1', '[::1]'];
 // A model or speech service of our own on Cloud Run: HTTPS on run.app, admitting only the app's service account.
 const ownCloudRunService = (url: URL, auth: string) => auth === 'google' && url.protocol === 'https:' && url.hostname.endsWith('.run.app');
+// The Vercel Groq integration stores its key as GROQ_API_KEY. It is used only when LLM_BASE_URL is Groq's own HTTPS
+// endpoint, so a misconfigured base URL can never receive it.
+const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1';
+const groqIntegrationKey = (baseURL?: string) => (baseURL?.replace(/\/+$/, '') === GROQ_ENDPOINT ? process.env.GROQ_API_KEY || undefined : undefined);
 
 export function providerConfig() {
   const provider = process.env.AI_PROVIDER || (process.env.OPENAI_API_KEY ? 'openai' : 'practice');
   if (!['practice', 'openai', 'compatible', 'local'].includes(provider)) throw new Error('Invalid AI_PROVIDER.');
   const local = provider === 'local';
   const modelAuth = local && process.env.LOCAL_MODEL_AUTH === 'google' ? 'google' : 'none';
-  const key = provider === 'openai' ? process.env.OPENAI_API_KEY : provider === 'compatible' ? process.env.LLM_GATEWAY_TOKEN : undefined;
+  const key = provider === 'openai' ? process.env.OPENAI_API_KEY
+    : provider === 'compatible' ? process.env.LLM_GATEWAY_TOKEN || groqIntegrationKey(process.env.LLM_BASE_URL) : undefined;
   if (provider === 'openai' && !key) throw new Error('OpenAI provider credentials are missing.');
   const baseURL = provider === 'compatible' ? process.env.LLM_BASE_URL : local ? process.env.LLM_BASE_URL || LOCAL_DEFAULT_URL
     : provider === 'openai' ? 'https://api.openai.com/v1' : undefined;
@@ -28,7 +33,7 @@ export function providerConfig() {
     if (local && !loopback && !ownCloudRunService(url, modelAuth)) {
       throw new Error('A local model must be served on this machine (localhost) or by an Interview IQ Cloud Run service with LOCAL_MODEL_AUTH=google.');
     }
-    if (!local && !loopback && !key) throw new Error('Remote compatible providers require LLM_GATEWAY_TOKEN.');
+    if (!local && !loopback && !key) throw new Error('Remote compatible providers require LLM_GATEWAY_TOKEN (or GROQ_API_KEY for Groq).');
     if (!local && (!process.env.INTERVIEWER_MODEL || !process.env.JUDGE_MODEL)) throw new Error('Compatible providers require explicit interviewer and judge models.');
   }
   // AI_MODEL is the OpenAI fallback and never names a local model.
@@ -38,6 +43,17 @@ export function providerConfig() {
   // Measured on a laptop CPU: about 100 s to score one answer, so a five-answer interview needs up to ~10 minutes.
   const timeoutMs = Number(process.env.LLM_TIMEOUT_MS || (local ? 1_200_000 : 25_000));
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 5_000 || timeoutMs > 1_800_000) throw new Error('LLM_TIMEOUT_MS must be between 5000 and 1800000.');
+  // Hosted free plans limit tokens per minute and count thinking toward the output cap (Groq's free plan allows 8K
+  // tokens a minute per model, including the requested output). Both settings are optional and apply only to
+  // compatible providers: a lower output cap for every call, and how much a reasoning model thinks first.
+  const maxOutputTokens = provider === 'compatible' && process.env.LLM_MAX_OUTPUT_TOKENS ? Number(process.env.LLM_MAX_OUTPUT_TOKENS) : undefined;
+  if (maxOutputTokens !== undefined && (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 500 || maxOutputTokens > 32_000)) {
+    throw new Error('LLM_MAX_OUTPUT_TOKENS must be between 500 and 32000.');
+  }
+  const reasoningEffort = provider === 'compatible' ? process.env.LLM_REASONING_EFFORT || undefined : undefined;
+  if (reasoningEffort && !['none', 'default', 'low', 'medium', 'high'].includes(reasoningEffort)) {
+    throw new Error('LLM_REASONING_EFFORT must be none, default, low, medium or high.');
+  }
   // Voice answers stay off until a transcription model is chosen explicitly, so no audio cost is a surprise.
   const transcriptionModel = provider === 'practice' ? undefined : process.env.TRANSCRIPTION_MODEL || undefined;
   const transcriptionBaseURL = local ? process.env.TRANSCRIPTION_BASE_URL || LOCAL_TRANSCRIPTION_URL : baseURL;
@@ -50,7 +66,8 @@ export function providerConfig() {
   // CPU transcription of a five-minute answer can take a few minutes.
   const transcriptionTimeoutMs = Number(process.env.TRANSCRIPTION_TIMEOUT_MS || (local ? 300_000 : 60_000));
   if (!Number.isSafeInteger(transcriptionTimeoutMs) || transcriptionTimeoutMs < 5_000 || transcriptionTimeoutMs > 600_000) throw new Error('TRANSCRIPTION_TIMEOUT_MS must be between 5000 and 600000.');
-  return { provider, key, modelAuth, transcriptionModel, baseURL, interviewerModel, judgeModel, timeoutMs, transcriptionBaseURL, transcriptionTimeoutMs };
+  return { provider, key, modelAuth, transcriptionModel, baseURL, interviewerModel, judgeModel, timeoutMs, transcriptionBaseURL, transcriptionTimeoutMs,
+    maxOutputTokens, reasoningEffort };
 }
 
 // Work leases outlast the slowest allowed model call, so a slow local model is never claimed twice.

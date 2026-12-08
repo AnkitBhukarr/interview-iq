@@ -28,3 +28,12 @@ test('signed-in pages keep the demo notice clear of the sidebar', async ({ page 
   expect((await notice.boundingBox())!.x).toBeLessThan(20);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('the demo notice says when hosted AI and voice answers are on', async ({ page }) => {
+  await page.route('**/api/deployment', route => route.fulfill({ json: { basicDemo: true, ai: true, voice: true } }));
+  await page.goto('/register');
+  const notice = page.getByRole('complementary', { name: 'Demo limitations' });
+  await expect(notice).toContainText("AI interviews and voice answers are on, within the free AI plan's daily limits.");
+  await expect(notice).toContainText('Code execution and account email are off.');
+  await expect(notice).not.toContainText('Hosted AI');
+});

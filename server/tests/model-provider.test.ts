@@ -17,6 +17,15 @@ it('validates selected providers and refuses insecure remote endpoints', () => {
   vi.stubEnv('LLM_BASE_URL', 'https://user:secret@remote.example/v1'); expect(() => providerConfig()).toThrow();
   vi.stubEnv('LLM_BASE_URL', 'https://remote.example/v1'); vi.stubEnv('LLM_GATEWAY_TOKEN', ''); expect(() => providerConfig()).toThrow();
 });
+it('uses the Vercel Groq integration key only for Groq\'s own endpoint', () => {
+  compatible(); vi.stubEnv('LLM_GATEWAY_TOKEN', ''); vi.stubEnv('GROQ_API_KEY', 'groq-test-not-real');
+  vi.stubEnv('LLM_BASE_URL', 'https://remote.example/openai/v1'); expect(() => providerConfig()).toThrow('GROQ_API_KEY');
+  vi.stubEnv('LLM_BASE_URL', 'https://api.groq.com.evil.example/openai/v1'); expect(() => providerConfig()).toThrow();
+  for (const url of ['https://api.groq.com/openai/v1', 'https://api.groq.com/openai/v1/']) {
+    vi.stubEnv('LLM_BASE_URL', url); expect(providerConfig().key).toBe('groq-test-not-real');
+  }
+  vi.stubEnv('LLM_GATEWAY_TOKEN', 'gateway-test-not-real'); expect(providerConfig().key).toBe('gateway-test-not-real');
+});
 it('keeps explicit practice sessions offline even if a provider is configured', async () => {
   vi.stubEnv('AI_PROVIDER', 'openai'); vi.stubEnv('OPENAI_API_KEY', 'test-not-real');
   const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('must not be called'));
@@ -44,8 +53,33 @@ it('uses the OpenAI Responses adapter with storage disabled and provenance', asy
 it('validates compatible structured responses independently and sanitizes failures without retrying', async () => {
   compatible();
   const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: { message: 'secret candidate answer' } }), { status: 500, headers: { 'content-type': 'application/json' } }));
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   await expect(configuredProvider()!.structured(call)).rejects.toThrow('did not return a valid response');
   expect(fetch).toHaveBeenCalledTimes(1);
+  // The log names the slot, model and HTTP status, never the provider's message.
+  expect(log.mock.calls.flat().join(' ')).toContain('"status":500');
+  expect(log.mock.calls.flat().join(' ')).not.toContain('secret candidate answer');
+});
+it('applies the optional output cap and reasoning effort for hosted free plans', async () => {
+  compatible();
+  const completion = (finish: string) => new Response(JSON.stringify({ id: 'c', object: 'chat.completion', created: 0, model: 'test-judge',
+    choices: [{ index: 0, finish_reason: finish, message: { role: 'assistant', content: '{"ok":true}', refusal: null } }],
+    usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 } }), { headers: { 'content-type': 'application/json' } });
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => completion('stop'));
+  await configuredProvider()!.structured(call);
+  let body = JSON.parse(fetch.mock.calls[0][1]!.body as string);
+  expect(body.max_tokens).toBe(300); expect(body).not.toHaveProperty('reasoning_effort');
+  vi.stubEnv('LLM_MAX_OUTPUT_TOKENS', '3000'); vi.stubEnv('LLM_REASONING_EFFORT', 'low');
+  await configuredProvider()!.structured({ ...call, maxOutputTokens: 8000 });
+  body = JSON.parse(fetch.mock.calls[1][1]!.body as string);
+  expect(body).toMatchObject({ max_tokens: 3000, reasoning_effort: 'low' });
+  // An answer cut off by the cap is rejected, and the log says why.
+  fetch.mockImplementation(async () => completion('length'));
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  await expect(configuredProvider()!.structured(call)).rejects.toThrow('did not return a valid response');
+  expect(log.mock.calls.flat().join(' ')).toContain('"finishReason":"length"');
+  vi.stubEnv('LLM_MAX_OUTPUT_TOKENS', '100'); expect(() => providerConfig()).toThrow('LLM_MAX_OUTPUT_TOKENS');
+  vi.stubEnv('LLM_MAX_OUTPUT_TOKENS', ''); vi.stubEnv('LLM_REASONING_EFFORT', 'maximum'); expect(() => providerConfig()).toThrow('LLM_REASONING_EFFORT');
 });
 
 it('pins OpenAI to its disclosed endpoint despite SDK base URL environment overrides',()=>{

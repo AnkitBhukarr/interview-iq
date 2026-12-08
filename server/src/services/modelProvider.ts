@@ -48,6 +48,7 @@ export function configuredProvider(): ModelProvider | null {
       const cost = (cancelled = false) => estimateCost(rates, { provider: config.provider, endpoint: config.baseURL, model: actualModel,
         slot: request.slot, inputTokens, outputTokens, cachedInputTokens, cancelled, at: new Date(started) });
       let received = false;
+      let finishReason: string | undefined;
       try {
         if (request.usageContext) await requireAIConsent(request.usageContext.userId);
         let raw: string | null | undefined;
@@ -65,12 +66,15 @@ export function configuredProvider(): ModelProvider | null {
         } else {
           const response = await client.chat.completions.create({ model,
             messages: [{ role: 'system', content: request.system }, { role: 'user', content: serialized }],
-            response_format: zodResponseFormat(request.schema, request.name), max_tokens: request.maxOutputTokens,
+            response_format: zodResponseFormat(request.schema, request.name),
+            max_tokens: Math.min(request.maxOutputTokens, config.maxOutputTokens ?? Number.MAX_SAFE_INTEGER),
             // Local reasoning models answer directly: thinking would multiply CPU time without changing the schema output.
             // A deterministic local judge gives the same scorecard for the same answer.
-            ...(config.provider === 'local' ? { reasoning_effort: 'none' as never, ...(request.slot === 'judge' ? { temperature: 0 } : {}) } : {}) });
+            ...(config.provider === 'local' ? { reasoning_effort: 'none' as never, ...(request.slot === 'judge' ? { temperature: 0 } : {}) } : {}),
+            ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort as never } : {}) });
           raw = response.choices[0]?.message.content;
-          complete = response.choices[0]?.finish_reason === 'stop' && !response.choices[0]?.message.refusal;
+          finishReason = response.choices[0]?.finish_reason;
+          complete = finishReason === 'stop' && !response.choices[0]?.message.refusal;
           actualModel = response.model;
           cachedInputTokens = response.usage?.prompt_tokens_details?.cached_tokens ?? 0;
           inputTokens = response.usage?.prompt_tokens ?? null;
@@ -90,6 +94,11 @@ export function configuredProvider(): ModelProvider | null {
         }
         if (attempt) await AIUsage.updateOne({ _id: attempt._id }, { $set: { status: 'failed', model: actualModel,
           inputTokens, outputTokens, cachedInputTokens, cost: cost(), latencyMs: Date.now() - started, failure: received ? 'invalid_output' : 'provider_error' } });
+        // For diagnosis: the HTTP status and the provider's error code, or why an answer was unusable. Never the error
+        // message or the output, which may echo credentials or candidate text.
+        const api = error instanceof OpenAI.APIError ? { status: error.status, code: error.code, type: error.type } : {};
+        console.error('AI provider call failed:', JSON.stringify({ slot: request.slot, model, failure: received ? 'invalid_output' : 'provider_error',
+          ...api, finishReason, outputTokens }));
         // Provider errors may contain credentials, transcripts or upstream response bodies.
         throw new Error('The AI provider did not return a valid response. Please retry.');
       }

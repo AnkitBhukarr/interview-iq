@@ -30,7 +30,7 @@ every 30 s per instance and by the daily cron.
 | `CRON_SECRET` | random, at least 32 characters (sensitive); Vercel sends it to the cron path |
 | `CLIENT_ORIGIN` | `https://interview-iq-woad-eight.vercel.app` (exact production origin) |
 | `BASIC_DEMO` | `true` (shows the demo notice) |
-| `AI_PROVIDER` | `practice` (no hosted AI yet) |
+| `AI_PROVIDER` | `practice`, or `compatible` with Groq (below) |
 | `EMAIL_DELIVERY_ENABLED` | `false` |
 | `TRUST_PROXY_HOPS` | `1` |
 | `SERVE_CLIENT` | `false` |
@@ -41,9 +41,34 @@ apply to the next deployment: redeploy after changing them.
 
 Without settings, the API answers `503` with a generic message and logs which check failed.
 
+## Hosted AI and voice answers with Groq's free plan
+
+Create an API key in GroqCloud (console.groq.com → API Keys; free plan) and add it to the project as
+`GROQ_API_KEY` (Production, Sensitive). The Vercel Marketplace Groq integration, where offered, adds the same variable
+for you; in December 2026 its page had no install button. The API uses `GROQ_API_KEY` only when `LLM_BASE_URL` is
+exactly Groq's endpoint; `LLM_GATEWAY_TOKEN`, if set, takes precedence.
+
+| Name | Value |
+| --- | --- |
+| `AI_PROVIDER` | `compatible` |
+| `LLM_BASE_URL` | `https://api.groq.com/openai/v1` |
+| `LLM_PROVIDER_NAME` | `Groq` (shown in the AI processing permission) |
+| `INTERVIEWER_MODEL` | `openai/gpt-oss-20b` |
+| `JUDGE_MODEL` | `openai/gpt-oss-120b` (scoring matters most, so the judge gets the larger model) |
+| `LLM_REASONING_EFFORT` | `low` (how long gpt-oss thinks before answering; thinking counts as output) |
+| `LLM_MAX_OUTPUT_TOKENS` | `4000` (caps every call; the free plan allows 8K tokens a minute per model, output included) |
+| `TRANSCRIPTION_MODEL` | `whisper-large-v3-turbo` (leave unset to keep voice answers off) |
+
+Groq lists strict JSON-schema outputs only for some models (gpt-oss and a few others; see its structured outputs
+docs); the API needs them. The two slots use different models so each has its own free-plan limits: on the free plan
+each allows 30 requests and 8K tokens a minute, 1K requests and 200K tokens a day; whisper allows 20 requests a
+minute and 2K a day (December 2026). That suits personal practice and a few testers, not a public launch. A failed
+call is logged with its slot, model, HTTP status, provider error code and finish reason (never its text).
+Turn on Zero Data Retention in GroqCloud → Data Controls. The demo notice then says AI interviews are on.
+
 ## Not available on this demo
 
-Hosted AI and voice transcription (practice questions only), the coding runner, and account email. Accounts on
+The coding runner and account email (and hosted AI until Groq is set up as above). Accounts on
 the laptop copy are separate from accounts here. Preview deployments use the same production checks, so browser
 writes work only on the production URL.
 

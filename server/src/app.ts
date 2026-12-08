@@ -1,5 +1,6 @@
 import { ConsentRequiredError } from './services/providerConsent.js';
 import { operationalEvent } from './services/monitoring.js';
+import { providerConfig } from './services/providerConfig.js';
 import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -43,7 +44,11 @@ app.use((req, res, next) => (req.method === 'PUT' && /^\/api\/design\/sessions\/
 app.use(cookieParser());
 app.get('/api/deployment', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ basicDemo: process.env.BASIC_DEMO === 'true' });
+  // The demo notice says which hosted features are on. A broken AI setting reads as off here; the AI routes report it.
+  let ai = false;
+  let voice = false;
+  try { const config = providerConfig(); ai = config.provider !== 'practice'; voice = ai && Boolean(config.transcriptionModel); } catch { /* off */ }
+  res.json({ basicDemo: process.env.BASIC_DEMO === 'true', ai, voice });
 });
 // With cookie authentication, reject cross-origin browser writes.
 app.use((req, res, next) => {
