@@ -10,3 +10,21 @@ test('free demo explains its separate accounts and unavailable hosted features o
   await expect(page.locator('input[type=email]')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('signed-in pages keep the demo notice clear of the sidebar', async ({ page }) => {
+  await page.route('**/api/deployment', route => route.fulfill({ json: { basicDemo: true } }));
+  await page.request.post('/api/auth/register', { data: { name: 'Notice Tester', email: `notice-${Date.now()}@example.test`, password: 'browser-test-password' } });
+  const notice = page.getByRole('complementary', { name: 'Demo limitations' });
+  for (const width of [1440, 1000]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/dashboard');
+    await expect(notice).toBeVisible();
+    const sidebar = await page.locator('.sidebar').boundingBox();
+    const box = await notice.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(sidebar!.x + sidebar!.width);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.sidebar')).toBeHidden();
+  expect((await notice.boundingBox())!.x).toBeLessThan(20);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
