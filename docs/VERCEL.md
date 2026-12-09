@@ -28,12 +28,17 @@ every 30 s per instance and by the daily cron.
 | `DELETION_LEDGER_MONGODB_URI` | Atlas `mongodb+srv://…/interviewiq_demo_ledger?…` for a user with only the custom role `interviewiqReceiptInsert` (INSERT on `interviewiq_demo_ledger.receipts`) |
 | `JWT_SECRET` | random, at least 32 characters (sensitive) |
 | `CRON_SECRET` | random, at least 32 characters (sensitive); Vercel sends it to the cron path |
-| `CLIENT_ORIGIN` | `https://interview-iq-woad-eight.vercel.app` (exact production origin) |
+| `CLIENT_ORIGIN` | `https://interviewiq-prep.vercel.app` (exact production origin) |
 | `BASIC_DEMO` | `false` (set `true` to show the demo-limitations notice above every page) |
 | `AI_PROVIDER` | `practice`, or `compatible` with Groq (below) |
 | `EMAIL_DELIVERY_ENABLED` | `false` |
 | `TRUST_PROXY_HOPS` | `1` |
 | `SERVE_CLIENT` | `false` |
+
+The site's address is `interviewiq-prep.vercel.app`, added under Project → Settings → Domains (any free
+`*.vercel.app` name works). The API accepts browser writes only from `CLIENT_ORIGIN`, so the project's first address,
+`interview-iq-woad-eight.vercel.app`, redirects to it (`redirects` in `vercel.json`). To rename again: add the new
+domain, set `CLIENT_ORIGIN` to it and point that redirect at it. Sign-ins do not carry over to a new address.
 
 Atlas network access must allow `0.0.0.0/0`, because Vercel Functions have no fixed outbound IP addresses on the
 free plan. Protection then rests on the generated database passwords, least-privilege users and TLS. Settings

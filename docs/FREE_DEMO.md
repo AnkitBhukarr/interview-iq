@@ -10,7 +10,7 @@ receipts are not imported or removed. Use sample content; this demo is not a pro
 The Vercel frontend proxies to the Render API after deployment health and smoke checks pass.
 `render.yaml` defines a free Node service in Singapore. Atlas uses the free M0 cluster in Singapore.
 Keep `NODE_ENV=production`, `EMAIL_DELIVERY_ENABLED=false`, `BASIC_DEMO=true`, `AI_PROVIDER=practice`,
-and `CLIENT_ORIGIN=https://interview-iq-woad-eight.vercel.app`. No AI keys, transcription model, SMTP
+and `CLIENT_ORIGIN=https://interviewiq-prep.vercel.app`. No AI keys, transcription model, SMTP
 credentials, payment-provider keys or runner URL are configured.
 
 Free Render services sleep when idle. Durable jobs resume on wakeup; cleanup is eventual, not an
@@ -40,7 +40,7 @@ operator addresses needed for validation. Do not use a universal `0.0.0.0/0` all
 
 ## Setting it up (owner steps, about 20 minutes, no card)
 
-The website is already on Vercel (https://interview-iq-woad-eight.vercel.app), but its API requests still go
+The website is already on Vercel (https://interviewiq-prep.vercel.app), but its API requests still go
 to the Google Cloud backend, which is off. These steps give it a free backend. Create the accounts yourself;
 never paste passwords into chat.
 
@@ -91,7 +91,7 @@ never paste passwords into chat.
 
 Send Claude (or whoever maintains the repo) the Render address. They then update the two `rewrites` in
 `vercel.json` that point at `interview-iq-341474411884.asia-south1.run.app` to the Render address, and push.
-Vercel redeploys automatically. Check these through https://interview-iq-woad-eight.vercel.app:
+Vercel redeploys automatically. Check these through https://interviewiq-prep.vercel.app:
 - registering and signing in;
 - a practice interview to its results;
 - reloading a deep link;

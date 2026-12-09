@@ -39,6 +39,19 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "interview-iq-woad-eight.vercel.app"
+        }
+      ],
+      "destination": "https://interviewiq-prep.vercel.app/:path*",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/:path*",
