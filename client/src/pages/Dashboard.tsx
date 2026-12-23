@@ -43,15 +43,16 @@ function TodayDrill(){
   if(!data?.aiAvailable||!data.drill)return null;
   return <section className="card today-card" aria-label="Today's practice"><div><span className="eyebrow"><GraduationCap size={14}/> TODAY'S PRACTICE</span><h3>{data.drill.skillLabel}</h3><p>{data.drill.reason}</p>{data.streak.days>0&&<p className="today-streak"><Flame size={14}/> {data.streak.days}-day practice streak{data.streak.practisedToday?'':' — practise today to keep it'}</p>}</div><Link to="/learn" className="button primary">Go to today's drill <ArrowRight size={16}/></Link></section>;
 }
-// Coding profiles (LeetCode, Codeforces, GitHub) at a glance; the Profiles lab has the details.
+// Coding profiles at a glance; the Coding profiles page has the details.
 function ProfilesCard(){
   const [data,setData]=useState<CodingProfiles|null>(null);
   useEffect(()=>{api<CodingProfiles>('/coding-profiles').then(setData).catch(()=>{});},[]);
   if(!data)return null;
-  const s=data.summary, lc=data.platforms.leetcode?.stats, cf=data.platforms.codeforces?.stats, gh=data.platforms.github?.stats;
-  const parts=s?[s.streak.current?`${s.streak.current}-day streak`:null,lc?.contest?`LeetCode rating ${lc.contest.rating}`:null,cf?.rating?`Codeforces ${cf.rating}${cf.rank?` (${cf.rank})`:''}`:null,gh?`${gh.publicRepos} GitHub repositories`:null].filter(Boolean):[];
-  const title=!s?'Track LeetCode, Codeforces and GitHub here':s.problemsSolved!==null?`${s.problemsSolved.toLocaleString('en-IN')} problems solved`:gh?`${gh.publicRepos} GitHub repositories`:'Coding profiles linked';
-  return <section className="card today-card profiles-summary" aria-label="Coding profiles"><div><span className="eyebrow"><Activity size={14}/> CODING PROFILES</span><h3>{title}</h3><p>{s?(parts.join(' · ')||'Open your profiles for details.'):'Add your usernames to see problems solved, contest ratings and your streak next to your interview practice.'}</p></div><Link to="/profiles" className="button secondary">{s?'Open profiles':'Add usernames'} <ArrowRight size={16}/></Link></section>;
+  const s=data.summary, label=(p:string)=>data.sites.find(x=>x.id===p)?.label??p;
+  const best=s?.contests.filter(c=>c.rating!==null).sort((a,b)=>(b.rating??0)-(a.rating??0))[0];
+  const parts=s?[s.streak.current?`${s.streak.current}-day streak`:null,s.contestsAttended?`${s.contestsAttended} contests`:null,best?`${label(best.platform)} rating ${best.rating}`:null,`${data.accounts.length} ${data.accounts.length===1?'account':'accounts'}`].filter(Boolean):[];
+  const title=!data.accounts.length?'Track your coding profiles here':s?.problemsSolved!=null?`${s.problemsSolved.toLocaleString('en-IN')} problems solved`:'Coding profiles linked';
+  return <section className="card today-card profiles-summary" aria-label="Coding profiles"><div><span className="eyebrow"><Activity size={14}/> CODING PROFILES</span><h3>{title}</h3><p>{data.accounts.length?(parts.join(' · ')||'Open your profiles for details.'):'Add LeetCode, Codeforces, CodeChef, GitHub and more to see problems solved, contest ratings and your streak next to your interview practice.'}</p></div><Link to="/profiles" className="button secondary">{data.accounts.length?'Open profiles':'Add platforms'} <ArrowRight size={16}/></Link></section>;
 }
 function PlusIcon(){return <Play size={15} fill="currentColor"/>}
 function Metric({icon,hue,label,value,note}:{icon:React.ReactNode;hue:string;label:string;value:string;note:string}){return <div className="metric card"><div className={`metric-icon ${hue}`}>{icon}</div><span className="metric-label">{label}</span><div className="metric-value">{value}</div><span className="metric-note">{note}</span></div>}

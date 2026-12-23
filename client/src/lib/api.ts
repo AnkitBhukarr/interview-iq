@@ -195,14 +195,25 @@ export type FeatureName = 'video_review' | 'avatar';
 export function sendFeatureEvent(feature: FeatureName, kind: 'enabled' | 'disabled' | 'rating', rating?: number) {
   return api('/account/feature-events', { method: 'POST', body: JSON.stringify({ feature, kind, ...(rating ? { rating } : {}) }) }).catch(() => {});
 }
-// Coding profile tracker: public stats from LeetCode, Codeforces and GitHub for the usernames a person adds.
-export type ProfilePlatform = 'leetcode' | 'codeforces' | 'github';
-export interface LeetCodeStats { solved: { all: number; easy: number; medium: number; hard: number }; totals: { easy: number; medium: number; hard: number } | null; ranking: number | null; contest: { rating: number; attended: number; topPercentage: number | null } | null }
-export interface CodeforcesStats { rating: number | null; maxRating: number | null; rank: string | null; maxRank: string | null; contests: number; solved: number; topTags: { tag: string; count: number }[]; submissionsRead: number; capped: boolean }
+// Coding profile tracker: accounts on coding sites and the public stats each site shows.
+export type ProfilePlatform = 'github' | 'kaggle' | 'tensortonic' | 'leetcode' | 'code360' | 'gfg' | 'interviewbit' | 'codechef' | 'codeforces' | 'hackerrank' | 'hackerearth' | 'atcoder';
+export interface ProfileSite { id: ProfilePlatform; label: string; group: 'development' | 'machine_learning' | 'problem_solving'; prefix: string; stats: boolean }
+export interface RatingPoint { date: string; rating: number; contest: string; rank: number | null }
+export interface LeetCodeStats { solved: { all: number; easy: number; medium: number; hard: number }; totals: { easy: number; medium: number; hard: number } | null; ranking: number | null; contest: { rating: number; attended: number; topPercentage: number | null } | null; topics: { tag: string; count: number }[]; badges: string[]; history: RatingPoint[] }
+export interface CodeforcesStats { rating: number | null; maxRating: number | null; rank: string | null; maxRank: string | null; contests: number; solved: number; topTags: { tag: string; count: number }[]; submissionsRead: number; capped: boolean; history: RatingPoint[] }
+export interface CodeChefStats { rating: number | null; maxRating: number | null; stars: number | null; contests: number; solved: number | null; history: RatingPoint[] }
+export interface AtCoderStats { rating: number | null; maxRating: number | null; colour: string | null; contests: number; solved: number | null; history: RatingPoint[] }
+export interface GfgStats { solved: number; score: number; monthlyScore: number; instituteRank: number | null; currentStreak: number; longestStreak: number }
+export interface HackerRankStats { badges: { name: string; stars: number; maxStars: number }[]; solved: number | null }
 export interface GitHubStats { publicRepos: number; followers: number; stars: number; topLanguages: { language: string; repos: number }[]; joined: string }
-export interface ProfileEntry<S> { handle: string; status: 'ok' | 'not_found' | 'unavailable' | 'pending'; url: string; stats: S | null; fetchedAt: string | null; checkedAt: string | null }
-export interface CodingProfiles {
-  platforms: { leetcode: ProfileEntry<LeetCodeStats> | null; codeforces: ProfileEntry<CodeforcesStats> | null; github: ProfileEntry<GitHubStats> | null };
-  summary: { problemsSolved: number | null; solvedOn: ProfilePlatform[]; activeDays: number; streak: { current: number; longest: number }; calendar: Record<string, number>; calendarStart: string } | null;
-  stale: boolean; nextRefreshAt: string | null;
+export type AnyProfileStats = LeetCodeStats | CodeforcesStats | CodeChefStats | AtCoderStats | GfgStats | HackerRankStats | GitHubStats;
+export interface ProfileAccount { id: string; platform: ProfilePlatform; handle: string; status: 'ok' | 'not_found' | 'unavailable' | 'pending' | 'linked'; url: string; stats: AnyProfileStats | null; solved: number | null; fetchedAt: string | null; checkedAt: string | null }
+export interface ProfileSummary {
+  problemsSolved: number | null; solvedOn: ProfilePlatform[]; calendarSites: ProfilePlatform[]; activeDays: number; streak: { current: number; longest: number };
+  calendar: Record<string, number>; calendarStart: string; submissions: number; contestsAttended: number;
+  activity: { platform: ProfilePlatform; calendar: Record<string, number>; total: number; activeDays: number; streak: { current: number; longest: number } }[];
+  contests: { accountId: string; platform: ProfilePlatform; handle: string; contests: number; rating: number | null; maxRating: number | null }[];
+  distribution: { difficulty: { easy: number; medium: number; hard: number } | null; competitive: { platform: ProfilePlatform; solved: number }[]; practice: { platform: ProfilePlatform; solved: number }[] };
+  topics: { tag: string; count: number }[]; awards: { platform: ProfilePlatform; name: string }[];
 }
+export interface CodingProfiles { sites: ProfileSite[]; accounts: ProfileAccount[]; summary: ProfileSummary | null; stale: boolean; nextRefreshAt: string | null; limits: { perSite: number; total: number } }

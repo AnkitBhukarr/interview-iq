@@ -24,6 +24,8 @@ const DesignWorkspace = lazy(() => import('./pages/DesignWorkspace').then(m => (
 // The editor is large, so the problem workspace loads on demand.
 const CodingProblemPage = lazy(() => import('./pages/CodingProblem').then(m => ({ default: m.CodingProblemPage })));
 import './style.css';
+import './theme-light.generated.css';
+import './theme-light.css';
 import { DemoNotice } from './components/DemoNotice';
 import { Landing } from './pages/Landing';
 function Protected(){const{user,loading,error}=useAuth();const location=useLocation();if(loading)return <LoadingScreen/>;if(error)return <AccountLoadError/>;return user?<Layout/>:<Navigate to="/login" state={{from:location.pathname}} replace/>}

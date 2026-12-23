@@ -114,7 +114,7 @@ it('deletion revokes access immediately, retries cleanup and removes late writes
   await CodeRun.create([{userId:a.id,problemId:'two-sum',language:'python',mode:'submit',source:'def two_sum(): pass',verdict:'wrong_answer',passed:0,total:3,tests:[]},{userId:b.id,problemId:'two-sum',language:'python',mode:'submit',source:'def two_sum(): pass',verdict:'wrong_answer',passed:0,total:3,tests:[]}]);
   await Project.create([{userId:a.id,name:'Chat',files:[{path:'a.js',language:'javascript',size:10,lines:1,text:'const a = 1;'}],skipped:{ignoredFolder:0,binaryOrOther:0,tooLarge:0,secretFile:0,overLimit:0}},{userId:b.id,name:'Chat',files:[{path:'a.js',language:'javascript',size:10,lines:1,text:'const a = 1;'}],skipped:{ignoredFolder:0,binaryOrOther:0,tooLarge:0,secretFile:0,overLimit:0}}]);
   await DesignSession.create([{userId:a.id,promptId:'url-shortener'},{userId:b.id,promptId:'url-shortener'}]);
-  await CodingProfile.create([{userId:a.id,github:{handle:'asha-dev',status:'ok'}},{userId:b.id,github:{handle:'ravi-dev',status:'ok'}}]);
+  await CodingProfile.create([{userId:a.id,accounts:[{platform:'github',handle:'asha-dev',status:'ok',addedAt:new Date()}]},{userId:b.id,accounts:[{platform:'github',handle:'ravi-dev',status:'ok',addedAt:new Date()}]}]);
   await AIUsage.create({userId:a.id});await issueAccountToken((await User.findById(a.id))!,'reset');
   await a.agent.post('/api/account/delete').send({password,confirmation:'wrong'}).expect(400);
   await a.agent.post('/api/account/delete').send({password,confirmation:'DELETE'}).expect(202);

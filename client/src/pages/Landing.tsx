@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, AudioLines, Camera, Code2, ListChecks, LockKeyhole, MessageSquareText, PencilRuler } from 'lucide-react';
 import { LightStreaks, Sparkle, Wordmark } from '../components/Brand';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 // Public landing page for signed-out visitors: a black hero with blue light streaks, then what the app does.
 
@@ -29,7 +30,7 @@ export function Landing() {
       <header className="landing-nav">
         <Link to="/" className="landing-logo" aria-label="InterviewIQ home"><Wordmark/></Link>
         <nav aria-label="Page sections" className="landing-links"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#privacy">Privacy</a></nav>
-        <div className="landing-nav-actions"><Link to="/login" className="landing-signin">Sign in</Link><Link to="/register" className="landing-button small">Get started <ArrowRight size={14}/></Link></div>
+        <div className="landing-nav-actions"><ThemeToggle/><Link to="/login" className="landing-signin">Sign in</Link><Link to="/register" className="landing-button small">Get started <ArrowRight size={14}/></Link></div>
       </header>
       <div className="landing-hero-copy">
         <p className="landing-kicker">AI interview coach. Built for your next offer.</p>

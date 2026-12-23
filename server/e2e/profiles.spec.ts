@@ -3,62 +3,103 @@ import { test, expect, type Page } from '@playwright/test';
 async function register(page: Page, name: string) {
   await page.request.post('/api/auth/register', { data: { name, email: `${name.toLowerCase().replace(/ /g, '-')}-${Date.now()}@example.test`, password: 'browser-test-password' } });
 }
+async function add(page: Page, site: string, handle: string) {
+  const row = page.getByRole('dialog').getByRole('group', { name: site, exact: true });
+  const another = row.getByRole('button', { name: `Add another ${site} account` });
+  if (await another.isVisible()) await another.click();
+  await row.getByRole('textbox', { name: `${site} username` }).fill(handle);
+  await row.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(row.getByText(handle.replace(/^.*\/(?=[^/]+\/?$)/, '').replace(/\/$/, ''), { exact: true })).toBeVisible();
+}
 
-test('a learner links LeetCode, Codeforces and GitHub and sees their progress in one place', async ({ page }) => {
+test('a learner adds accounts on many coding sites and sees them together', async ({ page }) => {
   await register(page, 'Profile Linker');
   await page.goto('/dashboard');
   const card = page.getByRole('region', { name: 'Coding profiles' });
-  await expect(card).toContainText('Track LeetCode, Codeforces and GitHub here');
-  await card.getByRole('link', { name: /Add usernames/ }).click();
+  await expect(card).toContainText('Track your coding profiles here');
+  await card.getByRole('link', { name: /Add platforms/ }).click();
   await expect(page).toHaveURL(/\/profiles$/);
-  await expect(page.getByRole('navigation', { name: 'Practice labs' }).getByRole('link', { name: 'Profiles' })).toHaveAttribute('aria-current', 'page');
+  // Coding profiles has its own place in the workspace menu.
+  await expect(page.getByRole('link', { name: 'Coding profiles' }).first()).toHaveAttribute('aria-current', 'page');
 
-  await page.getByRole('textbox', { name: 'GitHub' }).fill('https://gitlab.com/asha');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('alert')).toHaveText('That is not a valid GitHub username or profile link.');
+  // Every site is offered, grouped by kind, each with its profile address.
+  const github = page.getByRole('group', { name: 'GitHub', exact: true });
+  await expect(github).toContainText('https://github.com/');
+  await expect(page.getByRole('group', { name: 'Kaggle' })).toContainText('Link only');
+  for (const site of ['LeetCode', 'Code360', 'GeeksforGeeks', 'InterviewBit', 'CodeChef', 'Codeforces', 'HackerRank', 'HackerEarth', 'AtCoder', 'TensorTonic'])
+    await expect(page.getByRole('group', { name: site, exact: true })).toBeVisible();
+  await github.getByRole('textbox', { name: 'GitHub username' }).fill('https://gitlab.com/asha');
+  await github.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(github.getByRole('alert')).toHaveText('That is not a valid GitHub username or profile link.');
 
-  await page.getByRole('textbox', { name: 'LeetCode' }).fill('https://leetcode.com/u/asha_codes/');
-  await page.getByRole('textbox', { name: 'Codeforces' }).fill('asha.cf');
-  await page.getByRole('textbox', { name: 'GitHub' }).fill('@asha-dev');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('.profile-metrics')).toContainText('217'); // 212 on LeetCode + 5 on Codeforces
-  await expect(page.locator('.profile-metrics')).toContainText('LeetCode + Codeforces');
-  const leetcode = page.getByRole('region', { name: 'LeetCode', exact: true });
-  await expect(leetcode).toContainText('212problems solved');
-  await expect(leetcode).toContainText('1,688');
-  await expect(leetcode.getByRole('link', { name: /asha_codes/ })).toHaveAttribute('href', 'https://leetcode.com/u/asha_codes/');
-  const codeforces = page.getByRole('region', { name: 'Codeforces', exact: true });
-  await expect(codeforces).toContainText('1,532');
-  await expect(codeforces).toContainText('Specialist');
-  await expect(codeforces).toContainText('greedy · 2');
-  const github = page.getByRole('region', { name: 'GitHub', exact: true });
-  await expect(github).toContainText('14public repositories');
-  await expect(github).toContainText('TypeScript · 2');
-  await expect(page.getByRole('region', { name: 'Submissions in the last year' })).toBeVisible();
-  expect(await page.locator('.heatmap-grid .hm.l1, .heatmap-grid .hm.l2, .heatmap-grid .hm.l3, .heatmap-grid .hm.l4').count()).toBeGreaterThan(50);
-  // The newest weeks are in view without scrolling.
+  // The first account opens the dashboard, with the list in a dialog to keep adding.
+  await github.getByRole('textbox', { name: 'GitHub username' }).fill('@asha-dev');
+  await github.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Manage platforms' })).toBeVisible();
+  await add(page, 'LeetCode', 'https://leetcode.com/u/asha_codes/');
+  await add(page, 'Codeforces', 'asha.cf');
+  await add(page, 'CodeChef', 'asha_chef');
+  await add(page, 'AtCoder', 'asha_ac');
+  await add(page, 'GeeksforGeeks', 'asha_gfg');
+  await add(page, 'HackerRank', 'asha_hr');
+  await add(page, 'Kaggle', 'asha_ml');
+  // A second account on the same site; this one does not exist.
+  await add(page, 'LeetCode', 'nobody_here');
+  await expect(page.getByRole('dialog').getByRole('group', { name: 'LeetCode', exact: true }).getByRole('img', { name: 'LeetCode has no account with this name' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const accounts = page.getByRole('region', { name: 'Your accounts' });
+  for (const text of ['Problem solving', 'Development', 'Machine learning', 'asha_codes', 'nobody_here', 'asha.cf', 'asha_ml']) await expect(accounts).toContainText(text);
+  await expect(accounts.getByRole('link', { name: 'Open LeetCode profile asha_codes' })).toHaveAttribute('href', 'https://leetcode.com/u/asha_codes/');
+  await expect(accounts).toContainText('A username was not found');
+  // 212 LeetCode + 5 Codeforces + 64 CodeChef + 38 AtCoder + 143 GeeksforGeeks + 66 HackerRank
+  await expect(page.locator('.cp-metrics')).toContainText('Questions solved528');
+
+  // One calendar for every site, or one site at a time.
+  const activity = page.getByRole('region', { name: 'Activity in the last year' });
+  await expect(activity).toContainText('From GitHub, LeetCode, Codeforces, CodeChef, AtCoder, GeeksforGeeks, HackerRank (GitHub counts contributions)');
+  expect(await activity.locator('.hm.l1, .hm.l2, .hm.l3, .hm.l4').count()).toBeGreaterThan(150);
+  expect(await activity.locator('.hm-month').count()).toBe(12);
   expect(await page.locator('.heatmap-scroll').evaluate(el => el.scrollLeft + el.clientWidth >= el.scrollWidth - 1)).toBe(true);
+  const all = await activity.locator('.heatmap-facts').innerText();
+  await activity.getByRole('combobox', { name: 'Show activity from' }).selectOption({ label: 'GitHub' });
+  await expect(activity).toContainText('Contributions');
+  await expect(activity).toContainText('From GitHub');
+  expect(await activity.locator('.heatmap-facts').innerText()).not.toBe(all);
 
-  // A refresh straight away is turned down politely.
+  const rating = page.getByRole('region', { name: 'Contest rating', exact: true });
+  await rating.getByRole('button', { name: 'AtCoder' }).click();
+  await expect(rating).toContainText('AtCoder Beginner Contest 404');
+  await expect(rating.getByRole('img')).toHaveAttribute('aria-label', /AtCoder rating over 5 contests/);
+  const ratings = page.getByRole('region', { name: 'Contest ratings', exact: true });
+  await expect(ratings).toContainText('1,688');
+  await expect(ratings).toContainText('CodeChef');
+  await expect(page.getByRole('region', { name: 'Question distribution' })).toContainText('Medium92');
+  await expect(page.getByRole('region', { name: 'Topic analysis' })).toContainText('Arrays');
+  await expect(page.getByRole('region', { name: 'Badges and awards' })).toContainText('100 Days Badge 2026');
+
+  // Removing the missing account.
+  await page.getByRole('button', { name: 'Manage platforms' }).click();
+  await page.getByRole('button', { name: 'Remove LeetCode account nobody_here' }).click();
+  await expect(page.getByRole('dialog')).not.toContainText('nobody_here');
+  await page.keyboard.press('Escape');
+  await expect(accounts).not.toContainText('A username was not found');
+
+  // One refresh reads every site again; a second straight away is turned down politely.
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled({ timeout: 20_000 });
+  await expect(accounts).toContainText('Updated just now');
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(page.getByRole('status')).toContainText('refreshed a few minutes ago');
 
-  // A wrong username is reported on its card.
-  await page.getByRole('button', { name: /Edit usernames/ }).click();
-  await page.getByRole('textbox', { name: 'Codeforces' }).fill('nobody_here');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(codeforces).toContainText('Not found');
-  await expect(codeforces).toContainText('Codeforces has no account named “nobody_here”');
-  await expect(page.locator('.profile-metrics')).toContainText('212');
-
   await page.goto('/dashboard');
-  await expect(page.getByRole('region', { name: 'Coding profiles' })).toContainText('212 problems solved');
-  await expect(page.getByRole('region', { name: 'Coding profiles' })).toContainText('LeetCode rating 1688');
+  await expect(page.getByRole('region', { name: 'Coding profiles' })).toContainText('528 problems solved');
 
-  for (const width of [1000, 390]) {
+  for (const width of [1440, 1100, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/profiles');
-    await expect(page.locator('.profile-grid')).toBeVisible();
+    await expect(page.locator('.cp-layout')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
 });

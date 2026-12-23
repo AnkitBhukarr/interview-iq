@@ -53,37 +53,82 @@ await new Promise<void>(resolve => fakeRunner.listen(0, '127.0.0.1', resolve));
 process.env.RUNNER_URL = `http://127.0.0.1:${(fakeRunner.address() as AddressInfo).port}`;
 process.env.RUNNER_AUTH = 'none';
 // Test-only stand-ins for LeetCode, Codeforces and GitHub (coding profile tracker): one known user on each site.
+// Stand-ins for the coding sites, with a year of believable activity.
 const fakeProfiles = createServer(async (req, res) => {
   let body = ''; for await (const chunk of req) body += chunk;
   const url = new URL(req.url!, 'http://profiles');
   const json = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); };
-  const daysAgo = (n: number) => Math.floor((Date.now() - n * 86_400_000) / 86_400_000) * 86_400;
-  if (url.pathname === '/graphql') {
+  const html = (value: string) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(value); };
+  const DAY = 86_400_000;
+  const daysAgo = (n: number) => Math.floor((Date.now() - n * DAY) / DAY) * 86_400;
+  const dateAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
+  // Repeatable "random" activity: about one day in `every` has some, more in recent months.
+  const busy = (seed: number, every: number) => Array.from({ length: 365 }, (_, d) => d).filter(d => ((d * 37 + seed * 11) % 97) % every === 0 || (d < 60 && (d + seed) % 3 === 0));
+  const contests = (n: number, start: number, step: number) => Array.from({ length: n }, (_, i) => ({ when: daysAgo(330 - i * Math.floor(320 / n)), rating: start + Math.round(step * i + 60 * Math.sin(i * 1.7)) }));
+  const path = url.pathname;
+  if (path === '/graphql') {
     if (JSON.parse(body).variables.username !== 'asha_codes') { json(200, { errors: [{ message: 'That user does not exist.' }], data: { matchedUser: null } }); return; }
     const calendar: Record<number, number> = {};
-    for (let d = 0; d < 300; d += [1, 1, 2, 3, 5][d % 5]) calendar[daysAgo(d)] = 1 + (d * 7) % 11;
-    json(200, { data: { matchedUser: { profile: { ranking: 120345 }, submissionCalendar: JSON.stringify(calendar),
-      submitStatsGlobal: { acSubmissionNum: [{ difficulty: 'All', count: 212 }, { difficulty: 'Easy', count: 98 }, { difficulty: 'Medium', count: 92 }, { difficulty: 'Hard', count: 22 }] } },
+    for (const d of busy(1, 3)) calendar[daysAgo(d)] = 1 + (d * 7) % 9;
+    json(200, { data: { matchedUser: { profile: { ranking: 120345 }, submissionCalendar: JSON.stringify(calendar), badges: [{ displayName: '100 Days Badge 2026' }, { displayName: '50 Days Badge 2026' }],
+      submitStatsGlobal: { acSubmissionNum: [{ difficulty: 'All', count: 212 }, { difficulty: 'Easy', count: 98 }, { difficulty: 'Medium', count: 92 }, { difficulty: 'Hard', count: 22 }] },
+      tagProblemCounts: { fundamental: [{ tagName: 'Array', problemsSolved: 120 }, { tagName: 'String', problemsSolved: 54 }, { tagName: 'Sorting', problemsSolved: 31 }],
+        intermediate: [{ tagName: 'Hash Table', problemsSolved: 48 }, { tagName: 'Dynamic Programming', problemsSolved: 33 }, { tagName: 'Binary Search', problemsSolved: 21 }, { tagName: 'Tree', problemsSolved: 19 }],
+        advanced: [{ tagName: 'Backtracking', problemsSolved: 9 }] } },
       userContestRanking: { rating: 1688.2, attendedContestsCount: 14, topPercentage: 18.4 },
+      userContestRankingHistory: contests(14, 1480, 15).map((c, i) => ({ attended: true, rating: c.rating, ranking: 9000 - i * 400, contest: { title: `Weekly Contest ${470 + i}`, startTime: c.when } })),
       allQuestionsCount: [{ difficulty: 'All', count: 3400 }, { difficulty: 'Easy', count: 850 }, { difficulty: 'Medium', count: 1780 }, { difficulty: 'Hard', count: 770 }] } });
     return;
   }
-  if (url.pathname.startsWith('/cf/')) {
+  if (path.startsWith('/cf/')) {
     if (url.searchParams.get('handle') !== 'asha.cf') { json(400, { status: 'FAILED', comment: 'handle: User not found' }); return; }
-    if (url.pathname === '/cf/user.rating') { json(200, { status: 'OK', result: [{ newRating: 1210 }, { newRating: 1405 }, { newRating: 1532 }] }); return; }
+    if (path === '/cf/user.rating') { json(200, { status: 'OK', result: contests(9, 1150, 45).map((c, i) => ({ newRating: c.rating, contestName: `Codeforces Round ${980 + i} (Div. 2)`, rank: 4200 - i * 300, ratingUpdateTimeSeconds: c.when })) }); return; }
     const now = Math.floor(Date.now() / 1000);
     json(200, { status: 'OK', result: [['greedy', 'math'], ['dp'], ['graphs', 'dfs and similar'], ['greedy'], ['binary search']].map((tags, i) =>
       ({ creationTimeSeconds: now - i * 2 * 86_400, verdict: 'OK', problem: { contestId: 1900 + i, index: 'B', tags } })) });
     return;
   }
-  if (url.pathname === '/gh/users/asha-dev') { json(200, { public_repos: 14, followers: 9, created_at: '2021-03-04T10:00:00Z' }); return; }
-  if (url.pathname === '/gh/users/asha-dev/repos') { json(200, [{ language: 'TypeScript', stargazers_count: 6 }, { language: 'TypeScript', stargazers_count: 1 }, { language: 'Python', stargazers_count: 2 }]); return; }
+  if (path === '/cc/users/asha_chef') {
+    const ratings = contests(6, 1420, 40).map((c, i) => ({ rating: String(c.rating), name: `Starters ${150 + i}`, end_date: `${new Date(c.when * 1000).toISOString().slice(0, 10)} 22:00:00`, rank: String(900 - i * 90) }));
+    const daily = busy(2, 6).map(d => ({ date: dateAgo(d).split('-').map(Number).join('-'), value: 1 + d % 4 }));
+    html(`<html><script>var userDailySubmissionsStats = ${JSON.stringify(daily)}; var all_rating = ${JSON.stringify(ratings)};</script><h3>Total Problems Solved: 64</h3></html>`);
+    return;
+  }
+  if (path.startsWith('/cc/users/')) { res.writeHead(302, { location: '/' }); res.end(); return; }
+  if (path === '/ac/users/asha_ac/history/json') { json(200, contests(5, 380, 70).map((c, i) => ({ IsRated: true, NewRating: c.rating, ContestName: `AtCoder Beginner Contest ${400 + i}`, EndTime: new Date(c.when * 1000).toISOString(), Place: 3000 - i * 200 }))); return; }
+  if (path.startsWith('/ac/users/') && path.endsWith('/history/json')) { json(200, []); return; }
+  if (path.startsWith('/ac/users/')) { res.writeHead(404); res.end(); return; }
+  if (path === '/kenkoooo/v3/user/ac_rank') { if (url.searchParams.get('user') === 'asha_ac') json(200, { count: 38, rank: 40000 }); else json(404, {}); return; }
+  if (path === '/kenkoooo/v3/user/submissions') { json(200, url.searchParams.get('user') === 'asha_ac' ? busy(3, 14).map(d => ({ epoch_second: daysAgo(d) + 3600 })) : []); return; }
+  if (path === '/gfg/api-get/user-profile-info/') {
+    if (url.searchParams.get('handle') !== 'asha_gfg') { json(400, { message: 'User not found!' }); return; }
+    json(200, { data: { total_problems_solved: 143, score: 512, monthly_score: 40, institute_rank: 12, pod_solved_current_streak: 3, pod_solved_longest_streak: 21 } });
+    return;
+  }
+  if (path === '/gfgp/api/v1/user/problems/submissions/') {
+    const { handle, year } = JSON.parse(body);
+    json(200, { status: 'success', result: handle === 'asha_gfg' ? Object.fromEntries(busy(4, 5).map(d => [dateAgo(d), 1 + d % 3]).filter(([day]) => String(day).startsWith(year))) : {} });
+    return;
+  }
+  if (path === '/hr/rest/contests/master/hackers/asha_hr/profile') { json(200, { model: {} }); return; }
+  if (path.startsWith('/hr/rest/contests/master/hackers/')) { json(404, {}); return; }
+  if (path === '/hr/rest/hackers/asha_hr/badges') { json(200, { models: [{ badge_name: 'Problem Solving', stars: 4, total_stars: 6, solved: 46 }, { badge_name: 'SQL', stars: 3, total_stars: 5, solved: 20 }] }); return; }
+  if (path === '/hr/rest/hackers/asha_hr/submission_histories') { json(200, Object.fromEntries(busy(5, 20).map(d => [dateAgo(d), 2]))); return; }
+  if (path === '/gh/users/asha-dev') { json(200, { public_repos: 14, followers: 9, created_at: '2021-03-04T10:00:00Z' }); return; }
+  if (path === '/gh/users/asha-dev/repos') { json(200, [{ language: 'TypeScript', stargazers_count: 6 }, { language: 'TypeScript', stargazers_count: 1 }, { language: 'Python', stargazers_count: 2 }]); return; }
+  if (path === '/ghweb/users/asha-dev/contributions') {
+    const days = busy(6, 4);
+    html(days.map((d, i) => `<td data-date="${dateAgo(d)}" id="day-${i}" class="ContributionCalendar-day"></td><tool-tip for="day-${i}">${1 + d % 6} contributions on a day.</tool-tip>`).join(''));
+    return;
+  }
   json(404, { message: 'Not Found' });
 });
 await new Promise<void>(resolve => fakeProfiles.listen(0, '127.0.0.1', resolve));
 {
   const base = `http://127.0.0.1:${(fakeProfiles.address() as AddressInfo).port}`;
-  Object.assign(process.env, { LEETCODE_GRAPHQL_URL: `${base}/graphql`, CODEFORCES_API_URL: `${base}/cf`, GITHUB_API_URL: `${base}/gh` });
+  Object.assign(process.env, { LEETCODE_GRAPHQL_URL: `${base}/graphql`, CODEFORCES_API_URL: `${base}/cf`, CODECHEF_URL: `${base}/cc`, ATCODER_URL: `${base}/ac`,
+    ATCODER_PROBLEMS_API_URL: `${base}/kenkoooo`, GFG_API_URL: `${base}/gfg`, GFG_PRACTICE_API_URL: `${base}/gfgp`, HACKERRANK_URL: `${base}/hr`,
+    GITHUB_API_URL: `${base}/gh`, GITHUB_WEB_URL: `${base}/ghweb` });
 }
 const { app } = await import('../src/app.js');
 const mongo = await MongoMemoryServer.create();

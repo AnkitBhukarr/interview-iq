@@ -1,16 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { Activity, CalendarDays, CircleAlert, Code2, ExternalLink, Flame, FolderGit2, Pencil, RefreshCw, Target, Trophy } from 'lucide-react';
-import { api, ApiError, type CodeforcesStats, type CodingProfiles, type GitHubStats, type LeetCodeStats, type ProfileEntry, type ProfilePlatform } from '../lib/api';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Activity, Award, CircleAlert, CircleCheck, ExternalLink, Link2, LoaderCircle, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
+import { api, ApiError, type AtCoderStats, type CodeChefStats, type CodeforcesStats, type CodingProfiles, type GfgStats, type GitHubStats, type LeetCodeStats, type ProfileAccount, type ProfilePlatform, type ProfileSite, type RatingPoint } from '../lib/api';
 import { LoadingScreen } from '../components/Layout';
-import { LabTabs } from './Design';
 
-// Coding profile tracker: public stats from LeetCode, Codeforces and GitHub next to InterviewIQ practice.
-const PLATFORMS: ProfilePlatform[] = ['leetcode', 'codeforces', 'github'];
-export const PLATFORM_LABEL: Record<ProfilePlatform, string> = { leetcode: 'LeetCode', codeforces: 'Codeforces', github: 'GitHub' };
-const PLACEHOLDER: Record<ProfilePlatform, string> = { leetcode: 'Username or leetcode.com/u/… link', codeforces: 'Handle or codeforces.com/profile/… link', github: 'Username or github.com/… link' };
-const ICON: Record<ProfilePlatform, ReactNode> = { leetcode: <Code2 size={18}/>, codeforces: <Trophy size={18}/>, github: <FolderGit2 size={18}/> };
+// Coding profiles: accounts on coding sites, their public stats and a combined picture of a learner's practice.
+const GROUPS = [{ id: 'problem_solving', label: 'Problem solving' }, { id: 'development', label: 'Development' }, { id: 'machine_learning', label: 'Machine learning' }] as const;
+const MARK: Record<ProfilePlatform, string> = { github: 'GH', kaggle: 'K', tensortonic: 'TT', leetcode: 'LC', code360: 'C3', gfg: 'GfG', interviewbit: 'IB', codechef: 'CC', codeforces: 'CF', hackerrank: 'HR', hackerearth: 'HE', atcoder: 'AC' };
 const number = (n: number) => n.toLocaleString('en-IN');
 const capitalise = (s: string) => s.replace(/\b\w/g, c => c.toUpperCase());
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 function ago(iso: string) {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
   const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -19,13 +17,14 @@ function ago(iso: string) {
   if (minutes < 48 * 60) return rtf.format(-Math.round(minutes / 60), 'hour');
   return rtf.format(-Math.round(minutes / 1440), 'day');
 }
-const refresh = () => api<CodingProfiles>('/coding-profiles/refresh', { method: 'POST', timeoutMs: 60_000 });
+const refreshProfiles = () => api<CodingProfiles>('/coding-profiles/refresh', { method: 'POST', timeoutMs: 90_000 });
+export function SiteMark({ platform }: { platform: ProfilePlatform }) { return <span className={`site-mark ${platform}`} aria-hidden="true">{MARK[platform]}</span>; }
 
 export function ProfilesPage() {
   const [data, setData] = useState<CodingProfiles | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [editing, setEditing] = useState(false);
+  const [managing, setManaging] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => {
     let live = true;
@@ -35,174 +34,334 @@ export function ProfilesPage() {
       // Stats older than about half a day are read again in the background.
       if (d.stale && !d.nextRefreshAt) {
         setRefreshing(true);
-        refresh().then(r => { if (live) setData(r); }).catch(() => {}).finally(() => { if (live) setRefreshing(false); });
+        refreshProfiles().then(r => { if (live) setData(r); }).catch(() => {}).finally(() => { if (live) setRefreshing(false); });
       }
     }).catch(e => { if (live) setError(e.message); });
     return () => { live = false; };
   }, []);
   async function onRefresh() {
     setRefreshing(true); setError(''); setNotice('');
-    try { setData(await refresh()); }
+    try { setData(await refreshProfiles()); }
     catch (e) {
       if (e instanceof ApiError && e.status === 429) setNotice('Your profiles were refreshed a few minutes ago. Try again in a little while.');
       else setError(e instanceof Error ? e.message : 'Refresh failed.');
     } finally { setRefreshing(false); }
   }
   if (!data) return error ? <div className="alert error" role="alert">{error}</div> : <LoadingScreen/>;
-  const linked = PLATFORMS.filter(p => data.platforms[p]);
+  const label = (p: ProfilePlatform) => data.sites.find(s => s.id === p)?.label ?? p;
   const s = data.summary;
-  return <div className="page-enter profiles-page">
-    <LabTabs current="profiles"/>
+  const readable = data.accounts.some(a => data.sites.find(x => x.id === a.platform)?.stats);
+  return <div className="page-enter cp-page">
     <div className="page-heading"><div><span className="eyebrow"><Activity size={14}/> CODING PROFILES</span><h1>Coding profiles</h1>
-      <p>Your LeetCode, Codeforces and GitHub progress in one place, read from each site's public profile.</p></div>
-      {linked.length > 0 && <div className="profile-actions">
-        <button type="button" className="button secondary" onClick={() => setEditing(e => !e)} aria-expanded={editing}><Pencil size={15}/> Edit usernames</button>
-        <button type="button" className="button primary" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/> {refreshing ? 'Refreshing…' : 'Refresh'}</button>
+      <p>Your practice on LeetCode, Codeforces, CodeChef, GitHub and more, in one place.</p></div>
+      {data.accounts.length > 0 && <div className="profile-actions">
+        <button type="button" className="button secondary" onClick={() => setManaging(true)}><Settings2 size={15}/> Manage platforms</button>
+        {readable && <button type="button" className="button primary" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/> {refreshing ? 'Refreshing…' : 'Refresh'}</button>}
       </div>}
     </div>
     {error && <div className="alert error" role="alert">{error}</div>}
     {notice && <div className="alert warning" role="status">{notice}</div>}
-    {(editing || !linked.length) && <UsernameForm data={data} onSaved={d => { setData(d); setEditing(false); setNotice(''); }} onCancel={linked.length ? () => setEditing(false) : undefined}/>}
-    {s && <>
-      <div className="metrics profile-metrics">
-        <Metric icon={<Target size={20}/>} label="Problems solved" value={s.problemsSolved === null ? '—' : number(s.problemsSolved)}
-          note={s.solvedOn.length ? s.solvedOn.map(p => PLATFORM_LABEL[p]).join(' + ') : 'Add LeetCode or Codeforces'}/>
-        <Metric icon={<CalendarDays size={20}/>} label="Active days" value={number(s.activeDays)} note="Days with a submission, last year"/>
-        <Metric icon={<Flame size={20}/>} label="Current streak" value={`${s.streak.current} ${s.streak.current === 1 ? 'day' : 'days'}`} note="Days in a row, counted in UTC"/>
-        <Metric icon={<Trophy size={20}/>} label="Longest streak" value={`${s.streak.longest} ${s.streak.longest === 1 ? 'day' : 'days'}`} note="In the last year"/>
+    {!data.accounts.length ? <section className="card cp-empty">
+      <h2>Bring your coding profiles together</h2>
+      <p>Add the sites you practise on. InterviewIQ reads each one's public profile and shows your problems solved, contest ratings, topics and streaks here, next to your interview practice.</p>
+      {/* After the first account the dashboard appears, with this list in a dialog so more can be added straight away. */}
+      <PlatformManager data={data} onChange={d => { setData(d); if (d.accounts.length) setManaging(true); }}/>
+    </section> : <div className="cp-layout">
+      <aside className="cp-side"><AccountsPanel data={data} label={label} onManage={() => setManaging(true)}/></aside>
+      <div className="cp-main">
+        {s && <div className="cp-metrics">
+          <Figure label="Questions solved" value={s.problemsSolved === null ? '—' : number(s.problemsSolved)} note={s.solvedOn.length ? s.solvedOn.map(label).join(' · ') : 'Add a problem-solving site'}/>
+          <Figure label="Active days" value={number(s.activeDays)} note={s.calendarSites.length ? `In the last year, across ${s.calendarSites.length} ${s.calendarSites.length === 1 ? 'site' : 'sites'}` : 'No daily activity yet'}/>
+          <Figure label="Contests attended" value={number(s.contestsAttended)} note={s.contests.length ? s.contests.map(c => `${label(c.platform)} ${c.contests}`).join(' · ') : 'No rated contests yet'}/>
+        </div>}
+        {s && s.calendarSites.length > 0 && <Heatmap summary={s} label={label}/>}
+        <RatingChart accounts={data.accounts} label={label}/>
+        {s && s.topics.length > 0 && <Topics topics={s.topics}/>}
+        {s && s.awards.length > 0 && <section className="card cp-card" aria-label="Badges and awards">
+          <div className="cp-card-head"><h3>Badges and awards</h3><span>{s.awards.length}</span></div>
+          <div className="cp-awards">{s.awards.map((a, i) => <span key={i}><Award size={15}/> {a.name}<small>{label(a.platform)}</small></span>)}</div>
+        </section>}
       </div>
-      {s.solvedOn.length > 0 && <Heatmap calendar={s.calendar} start={s.calendarStart} sites={s.solvedOn}/>}
-    </>}
-    {linked.length > 0 && <div className="profile-grid">{linked.map(p => <PlatformCard key={p} platform={p} entry={data.platforms[p]!}/>)}</div>}
-    <p className="profile-footnote">Numbers come from each site's public profile and are refreshed about twice a day. Codeforces and GitHub have official APIs.
-      LeetCode does not, so its numbers may stop updating if LeetCode changes its website. Only your usernames are sent to these sites.</p>
+      <div className="cp-right">
+        {s && <Distribution summary={s} label={label}/>}
+        {s && s.contests.length > 0 && <ContestRatings data={data} label={label}/>}
+        <AccountDetails accounts={data.accounts} label={label}/>
+      </div>
+    </div>}
+    <p className="profile-footnote">Numbers come from each site's public profile and are refreshed about twice a day. Codeforces and GitHub have official APIs; LeetCode,
+      CodeChef, AtCoder, GeeksforGeeks and HackerRank are read the way their own websites load them, so a site may stop updating if it changes. Link-only sites have no public
+      stats. Only your usernames are sent to these sites.</p>
+    {managing && <ManageDialog data={data} onChange={setData} onClose={() => setManaging(false)}/>}
   </div>;
 }
 
-function UsernameForm({ data, onSaved, onCancel }: { data: CodingProfiles; onSaved: (d: CodingProfiles) => void; onCancel?: () => void }) {
-  const [values, setValues] = useState<Record<ProfilePlatform, string>>(() => ({ leetcode: data.platforms.leetcode?.handle ?? '', codeforces: data.platforms.codeforces?.handle ?? '', github: data.platforms.github?.handle ?? '' }));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  async function submit(e: FormEvent) {
-    e.preventDefault(); setSaving(true); setError('');
-    try { onSaved(await api<CodingProfiles>('/coding-profiles', { method: 'PUT', body: JSON.stringify(values), timeoutMs: 60_000 })); }
-    catch (err) { setError(err instanceof Error ? err.message : 'Saving failed.'); }
-    finally { setSaving(false); }
-  }
-  return <form className="card profile-form" onSubmit={submit}>
-    <h3>Your usernames</h3>
-    <p>Type a username or paste your profile link. Leave a box empty to remove that site.</p>
-    <div className="profile-fields">{PLATFORMS.map(p => <label className="field" key={p}>
-      <span className="profile-field-label">{ICON[p]} {PLATFORM_LABEL[p]}</span>
-      <input value={values[p]} onChange={e => setValues(v => ({ ...v, [p]: e.target.value }))} placeholder={PLACEHOLDER[p]} maxLength={200} autoComplete="off" autoCapitalize="none" spellCheck={false}/>
-    </label>)}</div>
-    {error && <div className="alert error" role="alert">{error}</div>}
-    <div className="profile-form-actions">
-      <button className="button primary" disabled={saving}>{saving ? 'Saving and reading profiles…' : 'Save'}</button>
-      {onCancel && <button type="button" className="button secondary" onClick={onCancel} disabled={saving}>Cancel</button>}
-    </div>
-  </form>;
+function Figure({ label, value, note }: { label: string; value: string; note: string }) {
+  return <div className="card cp-figure"><span>{label}</span><b>{value}</b><small>{note}</small></div>;
 }
 
-function Metric({ icon, label, value, note }: { icon: ReactNode; label: string; value: string; note: string }) {
-  return <div className="metric card"><div className="metric-icon">{icon}</div><span className="metric-label">{label}</span><div className="metric-value">{value}</div><span className="metric-note">{note}</span></div>;
+function StatusIcon({ account, siteLabel }: { account: ProfileAccount; siteLabel: string }) {
+  const [Icon, tone, text] = account.status === 'ok' ? [CircleCheck, 'ok', 'Up to date']
+    : account.status === 'linked' ? [Link2, 'linked', `Link only: ${siteLabel} has no public stats`]
+    : account.status === 'not_found' ? [CircleAlert, 'bad', `${siteLabel} has no account with this name`]
+    : account.status === 'unavailable' ? [CircleAlert, 'warn', `${siteLabel} did not answer; showing the last numbers`]
+    : [LoaderCircle, 'pending', 'Reading…'];
+  return <span className={`cp-status ${tone}`} role="img" aria-label={text} title={text}><Icon size={16}/></span>;
 }
 
-// A year of submissions per day, one column per week (Sunday first), newest on the right.
+function AccountsPanel({ data, label, onManage }: { data: CodingProfiles; label: (p: ProfilePlatform) => string; onManage: () => void }) {
+  const latest = data.accounts.map(a => a.fetchedAt).filter((x): x is string => !!x).sort().at(-1);
+  return <section className="card cp-accounts" aria-label="Your accounts">
+    {GROUPS.map(g => {
+      const accounts = data.accounts.filter(a => data.sites.find(s => s.id === a.platform)?.group === g.id);
+      if (!accounts.length) return null;
+      return <div key={g.id} className="cp-accounts-group"><h3>{g.label}</h3>
+        <ul>{accounts.map(a => <li key={a.id}>
+          <SiteMark platform={a.platform}/>
+          <div><b>{label(a.platform)}</b><span>{a.handle}</span></div>
+          <StatusIcon account={a} siteLabel={label(a.platform)}/>
+          <a href={a.url} target="_blank" rel="noreferrer noopener" className="icon-button" aria-label={`Open ${label(a.platform)} profile ${a.handle}`}><ExternalLink size={15}/></a>
+        </li>)}</ul>
+      </div>;
+    })}
+    <button type="button" className="button secondary full" onClick={onManage}><Plus size={15}/> Add platform</button>
+    {latest && <p className="cp-updated">Updated {ago(latest)}</p>}
+    {data.accounts.some(a => a.status === 'not_found') && <p className="cp-problem"><CircleAlert size={14}/> A username was not found. Check it under Manage platforms.</p>}
+  </section>;
+}
+
+// A year of activity per day, one block per month (a column per week, Sunday at the top), for every site or one.
 const level = (n: number) => (n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4);
-function Heatmap({ calendar, start, sites }: { calendar: Record<string, number>; start: string; sites: ProfilePlatform[] }) {
+function months(today: string) {
+  const [y, m] = today.split('-').map(Number);
+  return Array.from({ length: 12 }, (_, i) => {
+    const first = new Date(Date.UTC(y, m - 12 + i, 1));
+    const lead = first.getUTCDay();
+    const days: string[] = [];
+    for (const d = new Date(first); d.getUTCMonth() === first.getUTCMonth() && d.toISOString().slice(0, 10) <= today; d.setUTCDate(d.getUTCDate() + 1)) days.push(d.toISOString().slice(0, 10));
+    return { key: first.toISOString().slice(0, 7), label: first.toLocaleString('en', { month: 'short', timeZone: 'UTC' }), year: first.getUTCFullYear(), lead, days };
+  });
+}
+function Heatmap({ summary, label }: { summary: NonNullable<CodingProfiles['summary']>; label: (p: ProfilePlatform) => string }) {
+  const [site, setSite] = useState<'all' | ProfilePlatform>('all');
   const scroller = useRef<HTMLDivElement>(null);
-  const { weeks, months, total } = useMemo(() => {
-    const day = new Date(`${start}T00:00:00Z`);
-    day.setUTCDate(day.getUTCDate() - day.getUTCDay());
-    const today = new Date().toISOString().slice(0, 10);
-    const weeks: { key: string; n: number; inRange: boolean }[][] = [];
-    const months: { column: number; label: string }[] = [];
-    while (day.toISOString().slice(0, 10) <= today) {
-      const week = [];
-      for (let i = 0; i < 7; i++) {
-        const key = day.toISOString().slice(0, 10);
-        if (day.getUTCDate() === 1 && key <= today) months.push({ column: weeks.length, label: day.toLocaleString('en', { month: 'short', timeZone: 'UTC' }) });
-        week.push({ key, n: calendar[key] ?? 0, inRange: key >= start && key <= today });
-        day.setUTCDate(day.getUTCDate() + 1);
-      }
-      weeks.push(week);
-    }
-    return { weeks, months, total: Object.values(calendar).reduce((a, b) => a + b, 0) };
-  }, [calendar, start]);
-  useEffect(() => { const el = scroller.current; if (el) el.scrollLeft = el.scrollWidth; }, [weeks]);
-  // Squares stretch to fill the card; narrow screens scroll sideways instead of shrinking them below about 10px.
-  const columns = { gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` };
-  return <section className="card heatmap-card" aria-label="Submissions in the last year">
-    <div className="heatmap-head"><h3>Submissions in the last year</h3><span>{number(total)} on {sites.map(p => PLATFORM_LABEL[p]).join(' and ')}</span></div>
-    <div className="heatmap-scroll" ref={scroller}>
-      <div className="heatmap" aria-hidden="true" style={{ '--weeks': weeks.length } as CSSProperties}>
-        <div className="heatmap-months" style={columns}>{months.map(m => <span key={`${m.column}-${m.label}`} style={{ gridColumn: m.column + 1 }}>{m.label}</span>)}</div>
-        <div className="heatmap-grid" style={columns}>{weeks.flat().map(c => <span key={c.key} className={c.inRange ? `hm l${level(c.n)}` : 'hm out'} title={c.inRange ? `${c.n} ${c.n === 1 ? 'submission' : 'submissions'} on ${c.key}` : undefined}/>)}</div>
+  const one = site === 'all' ? null : summary.activity.find(a => a.platform === site) ?? null;
+  const chosen = one ?? { calendar: summary.calendar, total: summary.submissions, streak: summary.streak, activeDays: summary.activeDays };
+  const blocks = useMemo(() => months(new Date().toISOString().slice(0, 10)), []);
+  useEffect(() => { const el = scroller.current; if (el) el.scrollLeft = el.scrollWidth; }, [blocks]);
+  const what = site === 'github' ? 'contributions' : site === 'all' && summary.calendarSites.includes('github') ? 'submissions and contributions' : 'submissions';
+  return <section className="card heatmap-card" aria-label="Activity in the last year">
+    <div className="heatmap-head">
+      <div className="heatmap-facts">
+        <span>{site === 'github' ? 'Contributions' : 'Submissions'} <b>{number(chosen.total)}</b></span>
+        <span>Active days <b>{number(chosen.activeDays)}</b></span>
+        <span>Max streak <b>{chosen.streak.longest}</b></span>
+        <span>Current streak <b>{chosen.streak.current}</b></span>
       </div>
+      {summary.activity.length > 1 && <select className="cp-select" aria-label="Show activity from" value={site} onChange={e => setSite(e.target.value as 'all' | ProfilePlatform)}>
+        <option value="all">All platforms</option>
+        {summary.activity.map(a => <option key={a.platform} value={a.platform}>{label(a.platform)}</option>)}
+      </select>}
     </div>
-    <div className="heatmap-legend" aria-hidden="true">Less {[0, 1, 2, 3, 4].map(l => <span key={l} className={`hm l${l}`}/>)} More</div>
+    <div className="heatmap-scroll" ref={scroller}>
+      <div className="hm-months" aria-hidden="true">{blocks.map(b => <div className="hm-month" key={b.key}>
+        <div className="hm-days">{Array.from({ length: b.lead }, (_, i) => <span key={`x${i}`} className="hm blank"/>)}
+          {b.days.map(d => { const n = chosen.calendar[d] ?? 0; return <span key={d} className={`hm l${level(n)}`} title={`${n} ${n === 1 ? what.replace(/s\b/g, '') : what} on ${day(d)}`}/>; })}</div>
+        <span className="hm-label">{b.label}{b.key.endsWith('-01') ? ` ${String(b.year).slice(2)}` : ''}</span>
+      </div>)}</div>
+    </div>
+    <div className="heatmap-foot"><span>{site === 'all' ? `From ${summary.calendarSites.map(label).join(', ')}` : `From ${label(site)}`}{summary.calendarSites.includes('github') && site !== 'github' && site === 'all' ? ' (GitHub counts contributions)' : ''}</span>
+      <span className="heatmap-legend" aria-hidden="true">Less {[0, 1, 2, 3, 4].map(l => <span key={l} className={`hm l${l}`}/>)} More</span></div>
   </section>;
 }
 
-function PlatformCard({ platform, entry }: { platform: ProfilePlatform; entry: ProfileEntry<unknown> }) {
-  const label = PLATFORM_LABEL[platform];
-  return <section className="card profile-card" aria-label={label}>
-    <header className="profile-card-head">
-      <span className={`profile-icon ${platform}`}>{ICON[platform]}</span>
-      <div><h3>{label}</h3><a href={entry.url} target="_blank" rel="noreferrer noopener">{entry.handle} <ExternalLink size={12}/></a></div>
-      {entry.status === 'not_found' ? <span className="status-chip warn">Not found</span> : entry.status === 'unavailable' ? <span className="status-chip">Not updated</span>
-        : entry.status === 'pending' ? <span className="status-chip">Reading…</span> : null}
-    </header>
-    {entry.status === 'not_found' && <p className="profile-problem"><CircleAlert size={15}/> {label} has no account named “{entry.handle}”. Check the spelling under Edit usernames.</p>}
-    {entry.status === 'unavailable' && <p className="profile-problem"><CircleAlert size={15}/> {label} did not answer{entry.stats && entry.fetchedAt ? `, so these numbers are from ${ago(entry.fetchedAt)}` : '. Try Refresh later'}.</p>}
-    {entry.status === 'pending' && <p className="profile-muted">Reading this profile…</p>}
-    {entry.stats ? platform === 'leetcode' ? <LeetCodeView s={entry.stats as LeetCodeStats}/> : platform === 'codeforces' ? <CodeforcesView s={entry.stats as CodeforcesStats}/> : <GitHubView s={entry.stats as GitHubStats}/> : null}
-    {entry.fetchedAt && entry.status === 'ok' && <p className="profile-updated">Updated {ago(entry.fetchedAt)}</p>}
+const historyOf = (a: ProfileAccount): RatingPoint[] => ((a.stats as { history?: RatingPoint[] } | null)?.history ?? []);
+function RatingChart({ accounts, label }: { accounts: ProfileAccount[]; label: (p: ProfilePlatform) => string }) {
+  const rated = accounts.filter(a => historyOf(a).length > 0);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const account = rated.find(a => a.id === selected) ?? rated[0];
+  if (!account) return null;
+  const history = historyOf(account);
+  const point = history[hover ?? history.length - 1];
+  const max = Math.max(...history.map(h => h.rating));
+  const W = 640, H = 230, L = 46, R = 14, T = 14, B = 28;
+  const times = history.map(h => Date.parse(h.date));
+  const t0 = Math.min(...times), t1 = Math.max(...times);
+  const lo = Math.floor((Math.min(...history.map(h => h.rating)) - 25) / 50) * 50;
+  const hi = Math.max(lo + 100, Math.ceil((max + 25) / 50) * 50);
+  const x = (t: number) => (t1 === t0 ? L + (W - L - R) / 2 : L + ((t - t0) / (t1 - t0)) * (W - L - R));
+  const y = (r: number) => T + ((hi - r) / (hi - lo)) * (H - T - B);
+  const pts = history.map((h, i) => [x(times[i]), y(h.rating)] as const);
+  const line = pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join(' ');
+  const area = `${line} L${pts[pts.length - 1][0].toFixed(1)} ${H - B} L${pts[0][0].toFixed(1)} ${H - B} Z`;
+  const ticks = [0, 1, 2, 3].map(i => lo + ((hi - lo) * i) / 3);
+  const many = rated.filter(a => a.platform === account.platform).length > 1;
+  return <section className="card cp-card cp-rating" aria-label="Contest rating">
+    <div className="cp-card-head"><h3>Contest rating</h3>
+      {rated.length > 1 && <div className="cp-chips" role="group" aria-label="Choose an account">{rated.map(a => <button key={a.id} type="button" aria-pressed={a.id === account.id}
+        className={a.id === account.id ? 'active' : ''} onClick={() => { setSelected(a.id); setHover(null); }}>{label(a.platform)}{rated.filter(b => b.platform === a.platform).length > 1 ? ` · ${a.handle}` : ''}</button>)}</div>}
+    </div>
+    <div className="cp-rating-facts">
+      <div><b>{number(point.rating)}</b><span>{hover === null ? 'Current rating' : 'Rating after this contest'}{many ? ` · ${account.handle}` : ''}</span><small>Highest {number(max)}</small></div>
+      <div><b className="cp-contest-name">{point.contest || 'Contest'}</b><span>{day(point.date)}{point.rank ? ` · rank ${number(point.rank)}` : ''}</span></div>
+    </div>
+    <svg className="cp-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label(account.platform)} rating over ${history.length} contests, now ${history[history.length - 1].rating}, highest ${max}`} onMouseLeave={() => setHover(null)}>
+      <defs><linearGradient id="cp-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" className="cp-area-top"/><stop offset="1" className="cp-area-bottom"/></linearGradient></defs>
+      {ticks.map(t => <g key={t}><line className="cp-grid" x1={L} x2={W - R} y1={y(t)} y2={y(t)}/><text className="cp-axis" x={L - 8} y={y(t) + 4} textAnchor="end">{Math.round(t)}</text></g>)}
+      <path d={area} fill="url(#cp-area)"/>
+      <path d={line} className="cp-line"/>
+      {pts.map(([px, py], i) => <circle key={i} cx={px} cy={py} r={hover === i ? 5 : history.length > 60 ? 0 : 3} className="cp-dot"/>)}
+      {pts.map(([px], i) => <rect key={`h${i}`} x={px - (W - L - R) / Math.max(2, history.length) / 2} y={T} width={(W - L - R) / Math.max(2, history.length)} height={H - T - B} className="cp-hit" onMouseEnter={() => setHover(i)}/>)}
+      <text className="cp-axis" x={L} y={H - 8}>{day(history[0].date)}</text>
+      {history.length > 1 && <text className="cp-axis" x={W - R} y={H - 8} textAnchor="end">{day(history[history.length - 1].date)}</text>}
+    </svg>
   </section>;
 }
 
-function Stat({ label, value }: { label: string; value: ReactNode }) { return <div className="profile-stat"><span>{label}</span><b>{value}</b></div>; }
-
-function LeetCodeView({ s }: { s: LeetCodeStats }) {
-  const rows = [['Easy', s.solved.easy, s.totals?.easy, 'easy'], ['Medium', s.solved.medium, s.totals?.medium, 'medium'], ['Hard', s.solved.hard, s.totals?.hard, 'hard']] as const;
-  return <>
-    <div className="profile-big"><b>{number(s.solved.all)}</b><span>problems solved</span></div>
-    <div className="difficulty-bars">{rows.map(([name, solved, total, tone]) => <div key={name} className="difficulty-row">
-      <span>{name}</span>
-      <div className="bar" role="img" aria-label={`${name}: ${solved}${total ? ` of ${total}` : ''}`}><i className={tone} style={{ width: `${total ? Math.min(100, (solved / total) * 100) : 0}%` }}/></div>
-      <b>{number(solved)}{total ? <small> / {number(total)}</small> : null}</b>
-    </div>)}</div>
-    <div className="profile-stats">
-      {s.contest ? <><Stat label="Contest rating" value={number(s.contest.rating)}/><Stat label="Contests" value={s.contest.attended}/>
-        {s.contest.topPercentage !== null && <Stat label="Contest standing" value={`Top ${s.contest.topPercentage}%`}/>}</> : <Stat label="Contest rating" value="No contests yet"/>}
-      {s.ranking !== null && <Stat label="Site ranking" value={`#${number(s.ranking)}`}/>}
-    </div>
-  </>;
+function Topics({ topics }: { topics: { tag: string; count: number }[] }) {
+  const top = topics[0]?.count || 1;
+  return <section className="card cp-card" aria-label="Topic analysis">
+    <div className="cp-card-head"><h3>Topic analysis</h3><span>Problems solved by topic</span></div>
+    <ul className="cp-topics">{topics.map(t => <li key={t.tag}><span>{t.tag}</span><div className="cp-bar"><i style={{ width: `${Math.max(4, (t.count / top) * 100)}%` }}/></div><b>{number(t.count)}</b></li>)}</ul>
+    <p className="cp-source">From LeetCode topic counts and Codeforces problem tags.</p>
+  </section>;
 }
 
-const rankTone = (rank: string | null) => !rank ? '' : rank.replace(/ /g, '-');
-function CodeforcesView({ s }: { s: CodeforcesStats }) {
-  return <>
-    <div className="profile-big"><b className={`cf-${rankTone(s.rank)}`}>{s.rating === null ? 'Unrated' : number(s.rating)}</b><span>{s.rank ? capitalise(s.rank) : 'No rated contests yet'}</span></div>
-    <div className="profile-stats">
-      {s.maxRating !== null && <Stat label="Highest rating" value={<span className={`cf-${rankTone(s.maxRank)}`}>{number(s.maxRating)} ({capitalise(s.maxRank ?? '')})</span>}/>}
-      <Stat label="Rated contests" value={s.contests}/>
-      <Stat label="Problems solved" value={number(s.solved)}/>
+type Part = { key: string; label: string; value: number; tone: string };
+function Donut({ title, note, parts }: { title: string; note: string; parts: Part[] }) {
+  const total = parts.reduce((a, p) => a + p.value, 0);
+  const R = 40, C = 2 * Math.PI * R;
+  let offset = 0;
+  return <div className="cp-donut">
+    <h4>{title}</h4><span className="cp-donut-note">{note}</span>
+    <div className="cp-donut-body">
+      <svg viewBox="0 0 100 100" role="img" aria-label={`${title}: ${parts.map(p => `${p.label} ${p.value}`).join(', ')}`}>
+        <circle className="donut-track" cx="50" cy="50" r={R}/>
+        {parts.map(p => {
+          const len = total ? (p.value / total) * C : 0;
+          const seg = <circle key={p.key} className={`donut-seg ${p.tone}`} cx="50" cy="50" r={R} strokeDasharray={`${Math.max(0, len - (parts.length > 1 ? 1.5 : 0))} ${C}`} strokeDashoffset={-offset} transform="rotate(-90 50 50)"/>;
+          offset += len;
+          return seg;
+        })}
+        <text x="50" y="56" textAnchor="middle" className="donut-total">{number(total)}</text>
+      </svg>
+      <ul>{parts.map(p => <li key={p.key}><i className={p.tone}/>{p.label}<b>{number(p.value)}</b></li>)}</ul>
     </div>
-    {s.capped && <p className="profile-muted">Counted from your latest {number(s.submissionsRead)} submissions.</p>}
-    {s.topTags.length > 0 && <div className="profile-chips"><span>Most solved topics</span>{s.topTags.map(t => <em key={t.tag}>{t.tag} · {t.count}</em>)}</div>}
-  </>;
+  </div>;
+}
+function Distribution({ summary, label }: { summary: NonNullable<CodingProfiles['summary']>; label: (p: ProfilePlatform) => string }) {
+  const { difficulty, competitive, practice } = summary.distribution;
+  if (!difficulty && !competitive.length && !practice.length) return null;
+  const sites = (rows: { platform: ProfilePlatform; solved: number }[]) => rows.map(r => ({ key: r.platform, label: label(r.platform), value: r.solved, tone: `p-${r.platform}` }));
+  return <section className="card cp-card" aria-label="Question distribution">
+    <div className="cp-card-head"><h3>Question distribution</h3></div>
+    {difficulty && <Donut title="DSA by difficulty" note="LeetCode" parts={[{ key: 'easy', label: 'Easy', value: difficulty.easy, tone: 'easy' }, { key: 'medium', label: 'Medium', value: difficulty.medium, tone: 'medium' }, { key: 'hard', label: 'Hard', value: difficulty.hard, tone: 'hard' }]}/>}
+    {competitive.length > 0 && <Donut title="Competitive programming" note="Problems solved by site" parts={sites(competitive)}/>}
+    {practice.length > 0 && <Donut title="Practice sites" note="Problems and challenges solved" parts={sites(practice)}/>}
+  </section>;
 }
 
-function GitHubView({ s }: { s: GitHubStats }) {
-  return <>
-    <div className="profile-big"><b>{number(s.publicRepos)}</b><span>public repositories</span></div>
-    <div className="profile-stats">
-      <Stat label="Stars on own repositories" value={number(s.stars)}/>
-      <Stat label="Followers" value={number(s.followers)}/>
-      {s.joined && <Stat label="Joined" value={new Date(`${s.joined}T00:00:00Z`).toLocaleDateString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' })}/>}
+function rankText(platform: ProfilePlatform, account?: ProfileAccount) {
+  const s = account?.stats;
+  if (!s) return '';
+  if (platform === 'codeforces') return (s as CodeforcesStats).rank ? capitalise((s as CodeforcesStats).rank!) : '';
+  if (platform === 'codechef') return (s as CodeChefStats).stars ? `${(s as CodeChefStats).stars}★` : '';
+  if (platform === 'atcoder') return (s as AtCoderStats).colour ? `${capitalise((s as AtCoderStats).colour!)}` : '';
+  if (platform === 'leetcode') { const c = (s as LeetCodeStats).contest; return c?.topPercentage != null ? `Top ${c.topPercentage}%` : ''; }
+  return '';
+}
+function ContestRatings({ data, label }: { data: CodingProfiles; label: (p: ProfilePlatform) => string }) {
+  return <section className="card cp-card" aria-label="Contest ratings">
+    <div className="cp-card-head"><h3>Contest ratings</h3></div>
+    <ul className="cp-ratings">{data.summary!.contests.map(c => {
+      const account = data.accounts.find(a => a.id === c.accountId);
+      const tone = c.platform === 'codeforces' ? `cf-${((account?.stats as CodeforcesStats | null)?.rank ?? '').replace(/ /g, '-')}` : c.platform === 'atcoder' ? `ac-${(account?.stats as AtCoderStats | null)?.colour ?? ''}` : '';
+      return <li key={c.accountId}><SiteMark platform={c.platform}/><div><b>{label(c.platform)}</b><span>{c.handle} · {c.contests} {c.contests === 1 ? 'contest' : 'contests'}</span></div>
+        <div className="cp-rating-value"><b className={tone}>{c.rating === null ? '—' : number(c.rating)}</b><span>{[rankText(c.platform, account), c.maxRating !== null ? `max ${number(c.maxRating)}` : ''].filter(Boolean).join(' · ')}</span></div></li>;
+    })}</ul>
+  </section>;
+}
+
+// Figures that only one site has: GitHub repositories, GeeksforGeeks score, LeetCode site ranking.
+function AccountDetails({ accounts, label }: { accounts: ProfileAccount[]; label: (p: ProfilePlatform) => string }) {
+  const rows = accounts.flatMap(a => {
+    if (!a.stats) return [];
+    if (a.platform === 'github') { const s = a.stats as GitHubStats; return [{ a, facts: [`${number(s.publicRepos)} public repositories`, `${number(s.stars)} stars`, `${number(s.followers)} followers`], chips: s.topLanguages.map(l => l.language) }]; }
+    if (a.platform === 'gfg') { const s = a.stats as GfgStats; return [{ a, facts: [`${number(s.solved)} solved`, `Score ${number(s.score)}`, `Problem of the day streak ${s.longestStreak} (longest)`], chips: [] }]; }
+    if (a.platform === 'leetcode') { const s = a.stats as LeetCodeStats; return [{ a, facts: [`${number(s.solved.all)} solved`, ...(s.ranking ? [`Site ranking #${number(s.ranking)}`] : [])], chips: [] }]; }
+    if (a.platform === 'codeforces') { const s = a.stats as CodeforcesStats; return [{ a, facts: [`${number(s.solved)} solved`, ...(s.capped ? [`from the latest ${number(s.submissionsRead)} submissions`] : [])], chips: [] }]; }
+    return [];
+  });
+  if (!rows.length) return null;
+  return <section className="card cp-card" aria-label="Account details">
+    <div className="cp-card-head"><h3>Account details</h3></div>
+    <ul className="cp-details">{rows.map(({ a, facts, chips }) => <li key={a.id}><div className="cp-details-head"><SiteMark platform={a.platform}/><b>{label(a.platform)}</b><span>{a.handle}</span></div>
+      <p>{facts.join(' · ')}</p>{chips.length > 0 && <div className="profile-chips">{chips.map(c => <em key={c}>{c}</em>)}</div>}</li>)}</ul>
+  </section>;
+}
+
+function ManageDialog({ data, onChange, onClose }: { data: CodingProfiles; onChange: (d: CodingProfiles) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const closed = useRef(onClose);
+  useEffect(() => { closed.current = onClose; });
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    const handler = () => closed.current();
+    dialog.addEventListener('close', handler);
+    return () => dialog.removeEventListener('close', handler);
+  }, []);
+  return <dialog ref={ref} className="cp-dialog" aria-labelledby="cp-manage-title">
+    <div className="cp-dialog-head"><h2 id="cp-manage-title">Manage platforms</h2><button type="button" className="icon-button" onClick={() => ref.current?.close()} aria-label="Close"><X size={18}/></button></div>
+    <PlatformManager data={data} onChange={onChange}/>
+  </dialog>;
+}
+
+function PlatformManager({ data, onChange }: { data: CodingProfiles; onChange: (d: CodingProfiles) => void }) {
+  return <div className="cp-manager">
+    <p className="cp-manager-note">Type a username or paste your profile link. Link-only sites have no public stats, so only the link is kept. Up to {data.limits.perSite} accounts per site, {data.limits.total} in all.</p>
+    {GROUPS.map(g => <section key={g.id} className="cp-group" aria-label={g.label}><h3>{g.label}</h3>
+      {data.sites.filter(s => s.group === g.id).map(site => <SiteRow key={site.id} site={site} accounts={data.accounts.filter(a => a.platform === site.id)} perSite={data.limits.perSite} onChange={onChange}/>)}
+    </section>)}
+  </div>;
+}
+
+function SiteRow({ site, accounts, perSite, onChange }: { site: ProfileSite; accounts: ProfileAccount[]; perSite: number; onChange: (d: CodingProfiles) => void }) {
+  const [value, setValue] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (!value.trim()) return;
+    setBusy(true); setError('');
+    try { onChange(await api<CodingProfiles>('/coding-profiles/accounts', { method: 'POST', body: JSON.stringify({ platform: site.id, handle: value }), timeoutMs: 60_000 })); setValue(''); setAdding(false); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Adding failed.'); }
+    finally { setBusy(false); }
+  }
+  async function remove(account: ProfileAccount) {
+    setBusy(true); setError('');
+    try { onChange(await api<CodingProfiles>(`/coding-profiles/accounts/${account.id}`, { method: 'DELETE' })); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Removing failed.'); }
+    finally { setBusy(false); }
+  }
+  const showInput = accounts.length === 0 || adding;
+  return <div className="cp-site-row" role="group" aria-label={site.label}>
+    <div className="cp-site-name"><SiteMark platform={site.id}/><b>{site.label}</b>{!site.stats && <span className="cp-tag">Link only</span>}</div>
+    <div className="cp-site-accounts">
+      {accounts.map(a => <div className="cp-account-line" key={a.id}>
+        <span className="cp-prefixed"><span className="cp-prefix">{site.prefix}</span><b>{a.handle}</b></span>
+        <StatusIcon account={a} siteLabel={site.label}/>
+        <button type="button" className="icon-button cp-remove" aria-label={`Remove ${site.label} account ${a.handle}`} onClick={() => remove(a)} disabled={busy}><Trash2 size={16}/></button>
+      </div>)}
+      {showInput ? <form className="cp-account-line" onSubmit={add}>
+        <label className="cp-prefixed cp-input"><span className="cp-prefix">{site.prefix}</span>
+          <input aria-label={`${site.label} username`} value={value} onChange={e => setValue(e.target.value)} placeholder="username" maxLength={200} autoComplete="off" autoCapitalize="none" spellCheck={false}/></label>
+        <button className="button secondary cp-add" disabled={busy || !value.trim()}>{busy ? 'Adding…' : 'Add'}</button>
+        {adding && <button type="button" className="icon-button" aria-label="Cancel" onClick={() => { setAdding(false); setValue(''); setError(''); }}><X size={16}/></button>}
+      </form> : accounts.length < perSite && <button type="button" className="cp-add-another" onClick={() => setAdding(true)}><Plus size={14}/> Add another {site.label} account</button>}
+      {error && <p className="cp-row-error" role="alert">{error}</p>}
     </div>
-    {s.topLanguages.length > 0 && <div className="profile-chips"><span>Main languages</span>{s.topLanguages.map(l => <em key={l.language}>{l.language} · {l.repos}</em>)}</div>}
-  </>;
+  </div>;
 }

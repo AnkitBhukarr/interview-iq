@@ -1,56 +1,73 @@
 # Coding profiles
 
-Labs → **Profiles** (`/profiles`) shows a learner's LeetCode, Codeforces and GitHub progress next to their
-InterviewIQ practice. The dashboard has a short summary card that links there.
+**Coding profiles** (`/profiles`, its own entry in the Workspace menu) brings a learner's accounts on coding sites
+together next to their InterviewIQ practice. The dashboard has a short summary card that links there.
 
-## What it shows
+## Sites
 
-- **Combined:** problems solved (LeetCode + Codeforces), active days, current and longest streak, and a heatmap of
-  submissions per day for the last year. Days are counted in UTC, as both sites report them.
-- **LeetCode:** problems solved by difficulty against the site's totals, contest rating, contests, contest standing
-  and site ranking.
-- **Codeforces:** current and highest rating with rank titles, rated contests, problems solved and the most-solved
-  topics (tags). Solved problems are counted from the latest 10,000 submissions; the card says when that limit is hit.
-- **GitHub:** public repositories, stars on the learner's own (non-fork) repositories, followers, join date and the
-  main languages of the latest 100 owned repositories.
+Each site is entered as a username or a pasted profile link; links to other sites are refused. A learner can add up
+to **5 accounts per site and 25 in all**, for example a main and a practice LeetCode account.
 
-## Where the numbers come from
+| Group | Site | What is read | Source |
+| --- | --- | --- | --- |
+| Development | GitHub | Public repositories, stars on own repositories, followers, main languages, **contribution calendar** | Official REST API, and the public contributions page `github.com/users/{name}/contributions` |
+| Problem solving | LeetCode | Solved by difficulty, contest rating and history, topics, badges, **submission calendar** | `leetcode.com/graphql`, the endpoint LeetCode's own website uses |
+| | Codeforces | Rating and history, rank titles, solved problems, tags, **submissions per day** | Official API `user.rating`, `user.status` |
+| | CodeChef | Rating and history, stars, problems solved, **daily submissions** | The public profile page (`all_rating`, `userDailySubmissionsStats`) |
+| | AtCoder | Rating and history, colour, problems solved, **submissions per day** | `atcoder.jp/users/{name}/history/json`; solved and submissions from AtCoder Problems (kenkoooo.com, a community project) |
+| | GeeksforGeeks | Problems solved, score, problem-of-the-day streaks, **yearly submissions** | `authapi.geeksforgeeks.org` profile info and `practiceapi.geeksforgeeks.org` (see below) |
+| | HackerRank | Badges with stars, challenges solved, **submission history** | `hackerrank.com/rest/...` endpoints its website uses |
+| | Code360, InterviewBit, HackerEarth | Link only | Profiles are drawn by scripts in the browser; there is nothing to read |
+| Machine learning | Kaggle | Link only | Kaggle answers automated requests with a CAPTCHA page |
+| | TensorTonic | Link only | No public stats |
 
-| Site | Source | Notes |
-| --- | --- | --- |
-| Codeforces | Official API: `user.rating`, `user.status` | About one call every two seconds per address; a "call limit" refusal is retried once. |
-| GitHub | Official REST API: `/users/{name}`, `/users/{name}/repos` | 60 requests an hour per address without a token. Set `GITHUB_TOKEN` (a token with no scopes) for 5,000. |
-| LeetCode | `https://leetcode.com/graphql`, the endpoint LeetCode's own website uses | Not an official API. It may change or block server requests; the card then keeps the last numbers and says the site did not answer. |
+Except for Codeforces and GitHub's REST API these are not official APIs. A site can change or block them; the
+account then keeps its last numbers and is marked as not updated. The GeeksforGeeks calendar endpoint could not be
+checked against a public profile with activity: only clean date → count pairs are used, so a different shape shows no
+GeeksforGeeks days rather than wrong ones. Every calendar is optional: if only it fails, the other numbers still show.
 
-CodeChef and GeeksforGeeks are not included: they have no public API.
-
-Only the username is sent to each site; nothing about the InterviewIQ account is. Failed reads are logged with the
+Only usernames are sent to these sites; nothing about the InterviewIQ account is. Failed reads are logged with the
 site and HTTP status only (`coding_profile_unavailable`), never the username.
+
+## The page
+
+Three columns on wide screens; two, then one, on smaller ones.
+
+- **Left:** the accounts, grouped (problem solving, development, machine learning), each with a status icon and a
+  link to the profile; **Add platform** opens **Manage platforms**.
+- **Middle:** questions solved, active days and contests attended; an **activity heatmap** for the last 12 months,
+  one block per month, combining every site with daily data (GitHub counts contributions, the others submissions),
+  with a selector for one site at a time and total, active days, longest and current streak; a contest-rating chart
+  per account; topic analysis (LeetCode topics and Codeforces tags, merged under common names); badges.
+- **Right:** question distribution (LeetCode by difficulty, competitive sites, practice sites), contest ratings
+  (current and highest) and details only one site has (GitHub languages, GeeksforGeeks score).
+
+Days are counted in UTC, as the sites report them.
 
 ## Behaviour
 
-- A learner types a username or pastes a profile link (`leetcode.com/u/…`, `codeforces.com/profile/…`,
-  `github.com/…`); links to other sites are refused. An empty box removes that site. Removing the last one deletes
-  the record.
-- Saving reads the changed sites straight away. Stats older than 12 hours are read again in the background when the
-  page opens. **Refresh** reads every site again, at most once every 10 minutes (saving a username counts) and 40 times a
-  day; username changes are limited to 30 a day.
-- A username a site does not know is marked "Not found" and its old numbers are dropped. A site that does not answer
-  keeps the last numbers and is marked "Not updated".
-- Records live in `coding_profiles` (one per user). They are included in the account export (`codingProfiles`),
-  removed on account deletion and by the deletion-ledger restore sweep.
+- Adding an account reads it straight away (link-only sites are stored as links). Stats older than 12 hours are read
+  again in the background when the page opens. **Refresh** reads every account again, at most once every 10 minutes
+  and 40 times a day; additions and removals are limited to 60 a day.
+- Accounts on different sites are read at once; accounts on the same site one after another, a second apart for
+  Codeforces and AtCoder. AtCoder Problems is asked for at most 1,500 submissions of the last year, a second apart.
+- A username a site does not know is marked as not found and its numbers are dropped.
+- Records live in `coding_profiles` (one per user, with an `accounts` list). The first release's fixed LeetCode,
+  Codeforces and GitHub fields are moved into `accounts` when the record is next read. Records are included in the
+  account export (`codingProfiles`), removed on account deletion and by the deletion-ledger restore sweep.
 
 ## API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/coding-profiles` | Usernames, stats per site and the combined summary |
-| PUT | `/api/coding-profiles` | `{ leetcode?, codeforces?, github? }`: add, change or (with `""`) remove usernames |
-| POST | `/api/coding-profiles/refresh` | Read every site again; `429` with `REFRESH_COOLDOWN` within 10 minutes |
+| GET | `/api/coding-profiles` | Accounts, the combined summary, the site list and limits |
+| POST | `/api/coding-profiles/accounts` | `{ platform, handle }`: add an account (`409` for a duplicate or over a limit) |
+| DELETE | `/api/coding-profiles/accounts/:id` | Remove an account; removing the last one removes the record |
+| POST | `/api/coding-profiles/refresh` | Read every account again; `429` with `REFRESH_COOLDOWN` within 10 minutes |
 
 ## Settings
 
 | Name | Default | Purpose |
 | --- | --- | --- |
-| `GITHUB_TOKEN` | unset | Optional token for higher GitHub limits |
-| `LEETCODE_GRAPHQL_URL`, `CODEFORCES_API_URL`, `GITHUB_API_URL` | the public sites | Tests point these at local stand-ins |
+| `GITHUB_TOKEN` | unset | Optional token for higher GitHub API limits |
+| `LEETCODE_GRAPHQL_URL`, `CODEFORCES_API_URL`, `CODECHEF_URL`, `ATCODER_URL`, `ATCODER_PROBLEMS_API_URL`, `GFG_API_URL`, `GFG_PRACTICE_API_URL`, `HACKERRANK_URL`, `GITHUB_API_URL`, `GITHUB_WEB_URL` | the public sites | Tests point these at local stand-ins |

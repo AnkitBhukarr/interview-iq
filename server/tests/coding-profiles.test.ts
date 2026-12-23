@@ -5,14 +5,16 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { CodingProfile } from '../src/models/CodingProfile.js';
-import { codeforcesRank, parseHandle, streaks } from '../src/services/codingProfiles.js';
+import { atcoderColour, codechefStars, codeforcesRank, parseHandle, streaks } from '../src/services/codingProfiles.js';
 
 process.env.JWT_SECRET = 'coding-profiles-test-secret-longer-than-thirty-two-characters';
 const { app } = await import('../src/app.js');
 
-// Stand-ins for LeetCode's GraphQL endpoint, the Codeforces API and the GitHub API.
+// Stand-ins for every site the tracker reads.
 const DAY = 86_400_000;
 const midnight = (daysAgo: number) => Math.floor((Date.now() - daysAgo * DAY) / DAY) * DAY / 1000;
+const dayOf = (daysAgo: number) => new Date(Date.now() - daysAgo * DAY).toISOString().slice(0, 10);
+const unpadded = (daysAgo: number) => dayOf(daysAgo).split('-').map(Number).join('-');
 const seen: { url: string; body: string; headers: IncomingMessage['headers'] }[] = [];
 let leetcodeDown = false;
 let busyCalls = 0;
@@ -22,23 +24,34 @@ const fake = createServer(async (req, res) => {
   seen.push({ url: req.url!, body, headers: req.headers });
   const url = new URL(req.url!, 'http://fake');
   const json = (status: number, value: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
-  if (url.pathname === '/graphql') {
+  const path = url.pathname;
+  if (path === '/graphql') {
     if (leetcodeDown) { res.writeHead(403, { 'Content-Type': 'text/html' }); res.end('<html>blocked</html>'); return; }
     const username = JSON.parse(body).variables.username;
-    if (username !== 'asha_codes') { json(200, { errors: [{ message: 'That user does not exist.' }], data: { matchedUser: null, userContestRanking: null, allQuestionsCount: [] } }); return; }
+    if (!['asha_codes', 'asha_alt'].includes(username)) { json(200, { errors: [{ message: 'That user does not exist.' }], data: { matchedUser: null, userContestRanking: null, allQuestionsCount: [] } }); return; }
+    const alt = username === 'asha_alt';
     json(200, { data: {
-      matchedUser: { profile: { ranking: 120345 }, submitStatsGlobal: { acSubmissionNum: [{ difficulty: 'All', count: 150 }, { difficulty: 'Easy', count: 70 }, { difficulty: 'Medium', count: 65 }, { difficulty: 'Hard', count: 15 }] },
-        submissionCalendar: JSON.stringify({ [midnight(0)]: 3, [midnight(1)]: 2, [midnight(500)]: 9 }) },
-      userContestRanking: { rating: 1612.4, attendedContestsCount: 9, topPercentage: 24.5 },
+      matchedUser: { profile: { ranking: 120345 }, badges: alt ? [] : [{ displayName: '100 Days Badge' }],
+        submitStatsGlobal: { acSubmissionNum: alt ? [{ difficulty: 'All', count: 10 }, { difficulty: 'Easy', count: 10 }, { difficulty: 'Medium', count: 0 }, { difficulty: 'Hard', count: 0 }]
+          : [{ difficulty: 'All', count: 150 }, { difficulty: 'Easy', count: 70 }, { difficulty: 'Medium', count: 65 }, { difficulty: 'Hard', count: 15 }] },
+        tagProblemCounts: { fundamental: [{ tagName: 'Array', problemsSolved: alt ? 4 : 90 }, { tagName: 'String', problemsSolved: alt ? 0 : 30 }], intermediate: [{ tagName: 'Dynamic Programming', problemsSolved: alt ? 0 : 20 }], advanced: [] },
+        submissionCalendar: JSON.stringify(alt ? { [midnight(5)]: 1 } : { [midnight(0)]: 3, [midnight(1)]: 2, [midnight(500)]: 9 }) },
+      userContestRanking: alt ? null : { rating: 1612.4, attendedContestsCount: 2, topPercentage: 24.5 },
+      userContestRankingHistory: alt ? [] : [{ attended: false, rating: 1500, ranking: 0, contest: { title: 'Weekly Contest 1', startTime: midnight(40) } },
+        { attended: true, rating: 1550.2, ranking: 4100, contest: { title: 'Weekly Contest 2', startTime: midnight(30) } },
+        { attended: true, rating: 1612.4, ranking: 2100, contest: { title: 'Weekly Contest 3', startTime: midnight(20) } }],
       allQuestionsCount: [{ difficulty: 'All', count: 3400 }, { difficulty: 'Easy', count: 850 }, { difficulty: 'Medium', count: 1780 }, { difficulty: 'Hard', count: 770 }],
     } });
     return;
   }
-  if (url.pathname.startsWith('/cf/')) {
+  if (path.startsWith('/cf/')) {
     const handle = url.searchParams.get('handle');
     if (handle === 'busy' && busyCalls++ === 0) { json(503, { status: 'FAILED', comment: 'Call limit exceeded' }); return; }
     if (handle !== 'asha.cf' && handle !== 'busy') { json(400, { status: 'FAILED', comment: `handle: User with handle ${handle} not found` }); return; }
-    if (url.pathname === '/cf/user.rating') { json(200, { status: 'OK', result: [{ newRating: 1350 }, { newRating: 1650 }, { newRating: 1520 }] }); return; }
+    if (path === '/cf/user.rating') {
+      json(200, { status: 'OK', result: [1350, 1650, 1520].map((r, i) => ({ newRating: r, contestName: `Round ${i + 1}`, rank: 900 - i * 100, ratingUpdateTimeSeconds: midnight(90 - i * 30) })) });
+      return;
+    }
     const now = Math.floor(Date.now() / 1000);
     const sub = (contestId: number, index: string, verdict: string, daysAgo: number, tags: string[]) => ({ creationTimeSeconds: now - daysAgo * 86400, verdict, problem: { contestId, index, tags } });
     json(200, { status: 'OK', result: [
@@ -47,8 +60,54 @@ const fake = createServer(async (req, res) => {
     ] });
     return;
   }
-  if (url.pathname === '/gh/users/asha-dev') { json(200, { public_repos: 12, followers: 8, created_at: '2021-03-04T10:00:00Z' }); return; }
-  if (url.pathname === '/gh/users/asha-dev/repos') {
+  if (path === '/cc/users/asha_chef') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end(`<html><script>var userDailySubmissionsStats = [{"date":"${unpadded(0)}","value":2}, {"date":"2019-1-1","value":50}, {"date":"bad","value":3}];
+      var all_rating = [{"rating":"1450","name":"Starters 1","end_date":"2026-10-01 22:00:00","rank":"300"},{"rating":"1720","name":"Starters 2","end_date":"2026-11-05 22:00:00","rank":"120"},{"rating":"1688","name":"Starters 3","end_date":"2026-12-03 22:00:00","rank":"250"}];</script>
+      <h5>Total Problems Solved: 87</h5></html>`);
+    return;
+  }
+  if (path.startsWith('/cc/users/')) { res.writeHead(302, { Location: '/' }); res.end(); return; }
+  if (path === '/ac/users/asha_ac/history/json') {
+    json(200, [{ IsRated: true, NewRating: 820, ContestName: 'ABC 300', EndTime: '2026-11-01T22:40:00+09:00', Place: 2000 },
+      { IsRated: false, NewRating: 820, ContestName: 'Unrated', EndTime: '2026-11-08T22:40:00+09:00', Place: 1 },
+      { IsRated: true, NewRating: 1004, ContestName: 'ABC 301', EndTime: '2026-11-15T22:40:00+09:00', Place: 1200 }]);
+    return;
+  }
+  if (path.startsWith('/ac/users/') && path.endsWith('/history/json')) { json(200, []); return; }
+  if (path.startsWith('/ac/users/')) { res.writeHead(404); res.end('not found'); return; }
+  if (path === '/kenkoooo/v3/user/submissions') {
+    json(200, url.searchParams.get('user') === 'asha_ac' ? [{ epoch_second: Math.floor(Date.now() / 1000) - 86400, problem_id: 'abc300_a', result: 'AC' }] : []);
+    return;
+  }
+  if (path === '/kenkoooo/v3/user/ac_rank') { if (url.searchParams.get('user') === 'asha_ac') json(200, { count: 64, rank: 9000 }); else json(404, { error: 'not found' }); return; }
+  if (path === '/gfg/api-get/user-profile-info/') {
+    if (url.searchParams.get('handle') !== 'asha_gfg') { json(400, { message: 'User not found!' }); return; }
+    json(200, { message: 'data retrieved successfully', data: { total_problems_solved: 120, score: 410, monthly_score: 22, institute_rank: '', pod_solved_current_streak: 4, pod_solved_longest_streak: 31 } });
+    return;
+  }
+  if (path === '/gfgp/api/v1/user/problems/submissions/') {
+    const { handle, requestType, year } = JSON.parse(body);
+    json(200, { status: 'success', result: handle === 'asha_gfg' && requestType === 'getYearwiseUserSubmissions' && year === dayOf(0).slice(0, 4) ? { [dayOf(0)]: 4 } : {} });
+    return;
+  }
+  if (path === '/hr/rest/hackers/asha_hr/submission_histories') { json(200, { [dayOf(0)]: 1, '2015-01-19': 3 }); return; }
+  if (path === '/hr/rest/contests/master/hackers/asha_hr/profile') { json(200, { model: { username: 'asha_hr' } }); return; }
+  if (path === '/hr/rest/hackers/asha_hr/badges') {
+    json(200, { status: true, models: [{ badge_name: 'Problem Solving', stars: 3, total_stars: 6, solved: 25 }, { badge_name: 'Python', stars: 2, total_stars: 5, solved: 8 }, { badge_name: 'C++', stars: 0, total_stars: 5 }] });
+    return;
+  }
+  if (path === '/ghweb/users/asha-dev/contributions') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end(`<table><tr><td tabindex="0" data-ix="0" aria-selected="false" style="width: 10px" data-date="${dayOf(2)}" id="contribution-day-component-0-0" data-level="2" role="gridcell" class="ContributionCalendar-day"></td>
+      <td data-date="${dayOf(1)}" id="contribution-day-component-1-0" data-level="0" role="gridcell"></td><td data-date="${dayOf(0)}" id="contribution-day-component-2-0" data-level="1"></td></tr></table>
+      <tool-tip id="tooltip-a" for="contribution-day-component-0-0" popover="manual" class="sr-only">2 contributions on a day.</tool-tip>
+      <tool-tip id="tooltip-b" for="contribution-day-component-1-0" popover="manual" class="sr-only">No contributions on a day.</tool-tip>
+      <tool-tip id="tooltip-c" for="contribution-day-component-2-0" popover="manual" class="sr-only">1 contribution on a day.</tool-tip>`);
+    return;
+  }
+  if (path === '/gh/users/asha-dev') { json(200, { public_repos: 12, followers: 8, created_at: '2021-03-04T10:00:00Z' }); return; }
+  if (path === '/gh/users/asha-dev/repos') {
     json(200, [{ fork: false, language: 'TypeScript', stargazers_count: 5 }, { fork: false, language: 'TypeScript', stargazers_count: 2 },
       { fork: false, language: 'Python', stargazers_count: 1 }, { fork: true, language: 'C', stargazers_count: 900 }]);
     return;
@@ -60,7 +119,9 @@ let mongo: MongoMemoryServer;
 beforeAll(async () => {
   await new Promise<void>(resolve => fake.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
-  Object.assign(process.env, { LEETCODE_GRAPHQL_URL: `${base}/graphql`, CODEFORCES_API_URL: `${base}/cf`, GITHUB_API_URL: `${base}/gh` });
+  Object.assign(process.env, { LEETCODE_GRAPHQL_URL: `${base}/graphql`, CODEFORCES_API_URL: `${base}/cf`, CODECHEF_URL: `${base}/cc`, ATCODER_URL: `${base}/ac`,
+    ATCODER_PROBLEMS_API_URL: `${base}/kenkoooo`, GFG_API_URL: `${base}/gfg`, GFG_PRACTICE_API_URL: `${base}/gfgp`, HACKERRANK_URL: `${base}/hr`, GITHUB_API_URL: `${base}/gh`,
+    GITHUB_WEB_URL: `${base}/ghweb` });
   mongo = await MongoMemoryServer.create(); await mongoose.connect(mongo.getUri());
 }, 120_000);
 afterAll(async () => { await mongoose.disconnect(); await mongo?.stop(); fake.close(); });
@@ -73,6 +134,7 @@ async function register() {
   await agent.post('/api/auth/register').send({ name: 'Profile Tester', email, password: 'profile-test-password' }).expect(201);
   return { agent, email };
 }
+const add = (agent: ReturnType<typeof request.agent>, platform: string, handle: string, status = 201) => agent.post('/api/coding-profiles/accounts').send({ platform, handle }).expect(status);
 
 describe('usernames and profile links', () => {
   it('accepts a username or a link to the profile on the right site only', () => {
@@ -80,17 +142,28 @@ describe('usernames and profile links', () => {
     expect(parseHandle('leetcode', 'https://leetcode.com/u/asha_codes/')).toBe('asha_codes');
     expect(parseHandle('leetcode', 'leetcode.com/asha_codes')).toBe('asha_codes');
     expect(parseHandle('codeforces', 'https://codeforces.com/profile/asha.cf')).toBe('asha.cf');
+    expect(parseHandle('codechef', 'https://www.codechef.com/users/asha_chef')).toBe('asha_chef');
+    expect(parseHandle('atcoder', 'atcoder.jp/users/asha_ac')).toBe('asha_ac');
+    expect(parseHandle('gfg', 'https://www.geeksforgeeks.org/user/asha_gfg/')).toBe('asha_gfg');
+    expect(parseHandle('gfg', 'https://auth.geeksforgeeks.org/user/asha_gfg')).toBe('asha_gfg');
+    expect(parseHandle('hackerrank', 'https://www.hackerrank.com/profile/asha_hr')).toBe('asha_hr');
+    expect(parseHandle('hackerearth', 'https://www.hackerearth.com/@asha.he/')).toBe('asha.he');
+    expect(parseHandle('code360', 'https://www.naukri.com/code360/profile/19108013-5994-43a8-bb56-af0590000000')).toBe('19108013-5994-43a8-bb56-af0590000000');
+    expect(parseHandle('kaggle', 'kaggle.com/ashaml')).toBe('ashaml');
     expect(parseHandle('github', '@asha-dev')).toBe('asha-dev');
     expect(parseHandle('github', 'https://github.com/asha-dev?tab=repositories')).toBe('asha-dev');
     expect(parseHandle('github', '')).toBe('');
     expect(parseHandle('github', 'https://evil.example/asha-dev')).toBeNull();
     expect(parseHandle('leetcode', 'https://github.com/asha')).toBeNull();
     expect(parseHandle('codeforces', 'https://codeforces.com/contest/1')).toBeNull();
+    expect(parseHandle('hackerearth', 'https://www.hackerearth.com/problems')).toBeNull();
     expect(parseHandle('github', 'bad--name-')).toBeNull();
-    expect(parseHandle('leetcode', 'a b')).toBeNull();
+    expect(parseHandle('atcoder', 'ab')).toBeNull();
   });
-  it('names Codeforces ranks and counts streaks by UTC day', () => {
+  it('names ranks and counts streaks by UTC day', () => {
     expect([codeforcesRank(800), codeforcesRank(1520), codeforcesRank(2400), codeforcesRank(3100)]).toEqual(['newbie', 'specialist', 'grandmaster', 'legendary grandmaster']);
+    expect([codechefStars(1300), codechefStars(1688), codechefStars(2600)]).toEqual([1, 3, 7]);
+    expect([atcoderColour(100), atcoderColour(1004), atcoderColour(2900)]).toEqual(['grey', 'green', 'red']);
     const now = new Date('2026-12-23T12:00:00Z');
     expect(streaks({ '2026-12-22': 1, '2026-12-21': 4, '2026-12-19': 1, '2026-12-18': 1, '2026-12-17': 1 }, now)).toEqual({ current: 2, longest: 3 });
     expect(streaks({ '2026-12-23': 1, '2026-12-22': 1 }, now).current).toBe(2);
@@ -99,76 +172,116 @@ describe('usernames and profile links', () => {
 });
 
 describe('coding profile tracker', () => {
-  it('links usernames, reads each site with only the username and combines the stats', async () => {
+  it('reads every site with only the username and combines the stats', async () => {
     const { agent, email } = await register();
-    expect((await agent.get('/api/coding-profiles').expect(200)).body).toMatchObject({ summary: null, platforms: { leetcode: null, codeforces: null, github: null } });
-    const view = (await agent.put('/api/coding-profiles').send({ leetcode: 'https://leetcode.com/u/asha_codes/', codeforces: 'asha.cf', github: 'asha-dev' }).expect(200)).body;
-    expect(view.platforms.leetcode).toMatchObject({ handle: 'asha_codes', status: 'ok', url: 'https://leetcode.com/u/asha_codes/',
-      stats: { solved: { all: 150, easy: 70, medium: 65, hard: 15 }, totals: { easy: 850, medium: 1780, hard: 770 }, ranking: 120345, contest: { rating: 1612, attended: 9, topPercentage: 24.5 } } });
-    expect(view.platforms.codeforces).toMatchObject({ handle: 'asha.cf', status: 'ok',
-      stats: { rating: 1520, maxRating: 1650, rank: 'specialist', maxRank: 'expert', contests: 3, solved: 3, capped: false } });
-    expect(view.platforms.codeforces.stats.topTags).toEqual([{ tag: 'dp', count: 1 }, { tag: 'graphs', count: 1 }, { tag: 'greedy', count: 1 }, { tag: 'math', count: 1 }]);
-    expect(view.platforms.github).toMatchObject({ handle: 'asha-dev', status: 'ok', stats: { publicRepos: 12, followers: 8, stars: 8, joined: '2021-03-04',
-      topLanguages: [{ language: 'TypeScript', repos: 2 }, { language: 'Python', repos: 1 }] } });
-    // Per-site calendars stay on the server; the combined one only covers the last year.
-    expect(view.platforms.leetcode.stats.calendar).toBeUndefined();
-    expect(view.summary).toMatchObject({ problemsSolved: 153, solvedOn: ['leetcode', 'codeforces'], activeDays: 3, streak: { current: 2, longest: 2 } });
-    const today = new Date().toISOString().slice(0, 10);
-    expect(view.summary.calendar[today]).toBe(5);
-    expect(Object.values(view.summary.calendar).reduce((a: number, b) => a + (b as number), 0)).toBe(9);
-    expect(view.stale).toBe(false);
-    // Nothing about the account goes to the other sites.
+    const empty = (await agent.get('/api/coding-profiles').expect(200)).body;
+    expect(empty).toMatchObject({ accounts: [], summary: null, limits: { perSite: 5, total: 25 } });
+    expect(empty.sites.map((s: any) => s.id)).toEqual(['github', 'kaggle', 'tensortonic', 'leetcode', 'code360', 'gfg', 'interviewbit', 'codechef', 'codeforces', 'hackerrank', 'hackerearth', 'atcoder']);
+    expect(empty.sites.find((s: any) => s.id === 'kaggle')).toMatchObject({ group: 'machine_learning', stats: false, prefix: 'https://www.kaggle.com/' });
+    await add(agent, 'leetcode', 'https://leetcode.com/u/asha_codes/');
+    await add(agent, 'codeforces', 'asha.cf');
+    await add(agent, 'codechef', 'asha_chef');
+    await add(agent, 'atcoder', 'asha_ac');
+    await add(agent, 'gfg', 'asha_gfg');
+    await add(agent, 'hackerrank', 'asha_hr');
+    await add(agent, 'github', 'asha-dev');
+    const view = (await add(agent, 'kaggle', 'ashaml')).body;
+    const by = (p: string) => view.accounts.find((a: any) => a.platform === p);
+    expect(by('leetcode')).toMatchObject({ handle: 'asha_codes', status: 'ok', url: 'https://leetcode.com/u/asha_codes/', solved: 150,
+      stats: { solved: { all: 150, easy: 70, medium: 65, hard: 15 }, totals: { easy: 850, medium: 1780, hard: 770 }, ranking: 120345, contest: { rating: 1612, attended: 2, topPercentage: 24.5 },
+        badges: ['100 Days Badge'], topics: [{ tag: 'Array', count: 90 }, { tag: 'String', count: 30 }, { tag: 'Dynamic Programming', count: 20 }] } });
+    expect(by('leetcode').stats.history).toEqual([expect.objectContaining({ contest: 'Weekly Contest 2', rating: 1550, rank: 4100 }), expect.objectContaining({ contest: 'Weekly Contest 3', rating: 1612 })]);
+    expect(by('leetcode').stats.calendar).toBeUndefined();
+    expect(by('codeforces')).toMatchObject({ status: 'ok', solved: 3, stats: { rating: 1520, maxRating: 1650, rank: 'specialist', maxRank: 'expert', contests: 3, capped: false } });
+    expect(by('codeforces').stats.history.map((h: any) => h.rating)).toEqual([1350, 1650, 1520]);
+    expect(by('codechef')).toMatchObject({ status: 'ok', solved: 87, stats: { rating: 1688, maxRating: 1720, stars: 3, contests: 3 } });
+    expect(by('codechef').stats.history[2]).toEqual({ date: '2026-12-03', rating: 1688, contest: 'Starters 3', rank: 250 });
+    expect(by('atcoder')).toMatchObject({ status: 'ok', solved: 64, stats: { rating: 1004, maxRating: 1004, colour: 'green', contests: 2 } });
+    expect(by('gfg')).toMatchObject({ status: 'ok', solved: 120, stats: { score: 410, monthlyScore: 22, instituteRank: null, currentStreak: 4, longestStreak: 31 } });
+    expect(by('hackerrank')).toMatchObject({ status: 'ok', solved: 33, stats: { badges: [{ name: 'Problem Solving', stars: 3, maxStars: 6 }, { name: 'Python', stars: 2, maxStars: 5 }] } });
+    expect(by('github')).toMatchObject({ status: 'ok', solved: null, stats: { publicRepos: 12, followers: 8, stars: 8, joined: '2021-03-04', topLanguages: [{ language: 'TypeScript', repos: 2 }, { language: 'Python', repos: 1 }] } });
+    expect(by('kaggle')).toMatchObject({ status: 'linked', stats: null, url: 'https://www.kaggle.com/ashaml' });
+    // Activity: LeetCode, Codeforces, CodeChef, AtCoder, GeeksforGeeks, HackerRank and GitHub in one calendar.
+    expect(view.summary).toMatchObject({ problemsSolved: 150 + 3 + 87 + 64 + 120 + 33, activeDays: 4, streak: { current: 4, longest: 4 }, submissions: 20,
+      calendarSites: ['leetcode', 'codeforces', 'codechef', 'atcoder', 'gfg', 'hackerrank', 'github'],
+      contestsAttended: 2 + 3 + 3 + 2,
+      distribution: { difficulty: { easy: 70, medium: 65, hard: 15 }, competitive: [{ platform: 'codeforces', solved: 3 }, { platform: 'codechef', solved: 87 }, { platform: 'atcoder', solved: 64 }],
+        practice: [{ platform: 'gfg', solved: 120 }, { platform: 'hackerrank', solved: 33 }] } });
+    expect(view.summary.contests.map((c: any) => [c.platform, c.rating, c.maxRating])).toEqual([['leetcode', 1612, 1612], ['codeforces', 1520, 1650], ['codechef', 1688, 1720], ['atcoder', 1004, 1004]]);
+    expect(view.summary.topics.slice(0, 3)).toEqual([{ tag: 'Arrays', count: 90 }, { tag: 'Strings', count: 30 }, { tag: 'Dynamic Programming', count: 21 }]);
+    expect(view.summary.awards).toEqual([{ platform: 'leetcode', name: '100 Days Badge' }, { platform: 'hackerrank', name: 'Problem Solving ★★★' }, { platform: 'hackerrank', name: 'Python ★★' }]);
+    expect(view.summary.calendar).toEqual({ [dayOf(0)]: 3 + 2 + 2 + 4 + 1 + 1, [dayOf(1)]: 2 + 1, [dayOf(2)]: 2, [dayOf(3)]: 2 });
+    expect(view.summary.activity.map((a: any) => [a.platform, a.total, a.activeDays])).toEqual([['leetcode', 5, 2], ['codeforces', 4, 2], ['codechef', 2, 1], ['atcoder', 1, 1],
+      ['gfg', 4, 1], ['hackerrank', 1, 1], ['github', 3, 2]]);
+    expect(view.summary.activity.find((a: any) => a.platform === 'github')).toMatchObject({ calendar: { [dayOf(0)]: 1, [dayOf(2)]: 2 }, streak: { current: 1, longest: 1 } });
+    // Nothing about the account goes to the other sites, and the link-only site is never contacted.
     const sent = JSON.stringify(seen);
     expect(sent).not.toContain(email);
     expect(sent).not.toContain('Profile Tester');
+    expect(sent).not.toContain('ashaml');
     expect(seen.every(s => !s.headers.cookie && !s.headers.authorization)).toBe(true);
-    expect((await agent.get('/api/coding-profiles').expect(200)).body.summary.problemsSolved).toBe(153);
   });
+
+  it('keeps several accounts on one site and adds them up, within the limits', async () => {
+    const { agent } = await register();
+    await add(agent, 'leetcode', 'asha_codes');
+    const view = (await add(agent, 'leetcode', 'leetcode.com/u/asha_alt')).body;
+    expect(view.accounts.map((a: any) => a.handle)).toEqual(['asha_codes', 'asha_alt']);
+    expect(view.summary).toMatchObject({ problemsSolved: 160, distribution: { difficulty: { easy: 80, medium: 65, hard: 15 } } });
+    expect(view.summary.topics[0]).toEqual({ tag: 'Arrays', count: 94 });
+    expect(view.summary.activeDays).toBe(3); // today and yesterday on one account, five days ago on the other
+    await add(agent, 'leetcode', 'ASHA_CODES', 409).then(r => expect(r.body.error).toContain('already added'));
+    for (const h of ['a1x', 'a2x', 'a3x']) await add(agent, 'kaggle', h);
+    await add(agent, 'leetcode', 'one_more');
+    await add(agent, 'leetcode', 'two_more');
+    await add(agent, 'leetcode', 'three_more');
+    await add(agent, 'leetcode', 'too_many', 409).then(r => expect(r.body.error).toBe('You can add up to 5 LeetCode accounts.'));
+    await add(agent, 'github', 'https://gitlab.com/asha', 400).then(r => expect(r.body).toMatchObject({ platform: 'github', error: 'That is not a valid GitHub username or profile link.' }));
+    await add(agent, 'myspace', 'x', 400);
+    // Removing accounts, down to none, removes the record.
+    let current = (await agent.get('/api/coding-profiles').expect(200)).body;
+    for (const a of current.accounts) current = (await agent.delete(`/api/coding-profiles/accounts/${a.id}`).expect(200)).body;
+    expect(current).toMatchObject({ accounts: [], summary: null });
+    expect(await CodingProfile.countDocuments()).toBe(0);
+    await agent.delete(`/api/coding-profiles/accounts/${new mongoose.Types.ObjectId()}`).expect(404);
+  }, 20_000);
 
   it('reports a missing account, keeps old stats when a site does not answer, and retries a busy Codeforces once', async () => {
     const { agent } = await register();
-    let view = (await agent.put('/api/coding-profiles').send({ leetcode: 'asha_codes', codeforces: 'nobody', github: 'missing-user' }).expect(200)).body;
-    expect(view.platforms.codeforces).toMatchObject({ status: 'not_found', stats: null });
-    expect(view.platforms.github).toMatchObject({ status: 'not_found', stats: null });
+    await add(agent, 'leetcode', 'asha_codes');
+    for (const [p, h] of [['codeforces', 'nobody'], ['codechef', 'nobody_chef'], ['atcoder', 'nobody_ac'], ['gfg', 'nobody_gfg'], ['hackerrank', 'nobody_hr'], ['github', 'missing-user']]) {
+      const view = (await add(agent, p, h)).body;
+      expect(view.accounts.find((a: any) => a.platform === p)).toMatchObject({ status: 'not_found', stats: null });
+    }
     leetcodeDown = true;
-    await CodingProfile.updateOne({}, { $set: { refreshedAt: new Date(Date.now() - 11 * 60_000) } });
-    view = (await agent.post('/api/coding-profiles/refresh').expect(200)).body;
-    expect(view.platforms.leetcode).toMatchObject({ status: 'unavailable', stats: { solved: { all: 150 } } });
+    let view = (await agent.post('/api/coding-profiles/refresh').expect(200)).body;
+    expect(view.accounts[0]).toMatchObject({ status: 'unavailable', stats: { solved: { all: 150 } } });
     expect(view.summary.problemsSolved).toBe(150);
-    view = (await agent.put('/api/coding-profiles').send({ codeforces: 'busy' }).expect(200)).body;
-    expect(view.platforms.codeforces).toMatchObject({ status: 'ok', handle: 'busy', stats: { solved: 3 } });
+    await agent.post('/api/coding-profiles/refresh').expect(429).then(r => { expect(r.body.code).toBe('REFRESH_COOLDOWN'); expect(Number(r.headers['retry-after'])).toBeGreaterThan(0); });
+    view = (await add(agent, 'codeforces', 'busy')).body;
+    expect(view.accounts.find((a: any) => a.handle === 'busy')).toMatchObject({ status: 'ok', stats: { solved: 3 } });
   }, 20_000);
 
-  it('limits refreshes, rejects bad input and removes the record with the last username', async () => {
+  it('moves usernames saved by the first release into accounts', async () => {
     const { agent } = await register();
-    await agent.post('/api/coding-profiles/refresh').expect(404);
-    await agent.put('/api/coding-profiles').send({ github: 'https://gitlab.com/asha' }).expect(400).expect(r => expect(r.body).toMatchObject({ platform: 'github' }));
-    await agent.put('/api/coding-profiles').send({ hackerrank: 'asha' }).expect(400);
-    expect((await agent.put('/api/coding-profiles').send({ github: 'asha-dev' }).expect(200)).body.nextRefreshAt).toBeTruthy();
-    // Saving a username just read that site, so an immediate refresh waits; ten minutes later it runs.
-    await agent.post('/api/coding-profiles/refresh').expect(429);
-    await CodingProfile.updateOne({}, { $set: { refreshedAt: new Date(Date.now() - 11 * 60_000) } });
-    const first = await agent.post('/api/coding-profiles/refresh').expect(200);
-    expect(first.body.nextRefreshAt).toBeTruthy();
-    const again = await agent.post('/api/coding-profiles/refresh').expect(429);
-    expect(again.body.code).toBe('REFRESH_COOLDOWN');
-    expect(Number(again.headers['retry-after'])).toBeGreaterThan(0);
-    // An unchanged username is not read again.
-    seen.length = 0;
-    await agent.put('/api/coding-profiles').send({ github: 'asha-dev' }).expect(200);
-    expect(seen).toHaveLength(0);
-    expect((await agent.put('/api/coding-profiles').send({ github: '' }).expect(200)).body.summary).toBeNull();
-    expect(await CodingProfile.countDocuments()).toBe(0);
+    await add(agent, 'kaggle', 'temp');
+    const doc = await CodingProfile.findOne().lean();
+    await CodingProfile.collection.updateOne({ _id: doc!._id }, { $set: { accounts: [], github: { handle: 'asha-dev', status: 'ok', stats: { publicRepos: 3 }, checkedAt: new Date() } } });
+    const view = (await agent.get('/api/coding-profiles').expect(200)).body;
+    expect(view.accounts).toEqual([expect.objectContaining({ platform: 'github', handle: 'asha-dev', status: 'ok' })]);
+    expect((await CodingProfile.collection.findOne({ _id: doc!._id }))!.github).toBeUndefined();
   });
 
   it('keeps each person\'s profiles private, includes them in the export and needs sign-in', async () => {
     const a = await register(), b = await register();
-    await a.agent.put('/api/coding-profiles').send({ github: 'asha-dev' }).expect(200);
-    expect((await b.agent.get('/api/coding-profiles').expect(200)).body.platforms.github).toBeNull();
+    await add(a.agent, 'github', 'asha-dev');
+    expect((await b.agent.get('/api/coding-profiles').expect(200)).body.accounts).toEqual([]);
     const exported = (await a.agent.get('/api/account/export').expect(200)).body;
-    expect(exported.codingProfiles).toMatchObject({ github: { handle: 'asha-dev', status: 'ok' } });
+    expect(exported.codingProfiles.accounts).toEqual([expect.objectContaining({ platform: 'github', handle: 'asha-dev', status: 'ok' })]);
     expect(exported.organisations).toEqual([]);
     expect((await b.agent.get('/api/account/export').expect(200)).body.codingProfiles).toBeNull();
+    const id = exported.codingProfiles.accounts[0]._id;
+    await b.agent.delete(`/api/coding-profiles/accounts/${id}`).expect(404);
     await request(app).get('/api/coding-profiles').expect(401);
   });
 });

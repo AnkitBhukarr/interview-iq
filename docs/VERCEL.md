@@ -75,7 +75,8 @@ interviewer model from the question alone and shown above the next question and 
 
 ## Coding profiles
 
-The Profiles lab reads LeetCode, Codeforces and GitHub from the function (see [coding profiles](CODING_PROFILES.md)).
+The Coding profiles page reads LeetCode, Codeforces, CodeChef, AtCoder, GeeksforGeeks, HackerRank and GitHub from the
+function (see [coding profiles](CODING_PROFILES.md)).
 It needs no settings. Optionally add `GITHUB_TOKEN` (a GitHub token with no scopes, Sensitive) if GitHub's
 60-requests-an-hour limit per address is reached; Vercel Functions share outbound addresses with other projects.
 
