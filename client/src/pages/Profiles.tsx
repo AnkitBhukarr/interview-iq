@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Activity, Award, CircleAlert, CircleCheck, ExternalLink, Link2, LoaderCircle, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
-import { api, ApiError, type AtCoderStats, type CodeChefStats, type CodeforcesStats, type CodingProfiles, type GfgStats, type GitHubStats, type LeetCodeStats, type ProfileAccount, type ProfilePlatform, type ProfileSite, type RatingPoint } from '../lib/api';
+import { api, ApiError, type AtCoderStats, type Code360Stats, type CodeChefStats, type CodeforcesStats, type CodingProfiles, type GfgStats, type GitHubStats, type LeetCodeStats, type ProfileAccount, type ProfilePlatform, type ProfileSite, type RatingPoint } from '../lib/api';
 import { LoadingScreen } from '../components/Layout';
 
 // Coding profiles: accounts on coding sites, their public stats and a combined picture of a learner's practice.
@@ -130,6 +130,7 @@ function AccountsPanel({ data, label, onManage }: { data: CodingProfiles; label:
 }
 
 // A year of activity per day, one block per month (a column per week, Sunday at the top), for every site or one.
+// Months are as wide as their weeks, so the squares grow or shrink to show all twelve at once.
 const level = (n: number) => (n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4);
 function months(today: string) {
   const [y, m] = today.split('-').map(Number);
@@ -163,7 +164,7 @@ function Heatmap({ summary, label }: { summary: NonNullable<CodingProfiles['summ
       </select>}
     </div>
     <div className="heatmap-scroll" ref={scroller}>
-      <div className="hm-months" aria-hidden="true">{blocks.map(b => <div className="hm-month" key={b.key}>
+      <div className="hm-months" aria-hidden="true">{blocks.map(b => <div className="hm-month" key={b.key} style={{ flex: `${Math.ceil((b.lead + b.days.length) / 7)} 1 0` }}>
         <div className="hm-days">{Array.from({ length: b.lead }, (_, i) => <span key={`x${i}`} className="hm blank"/>)}
           {b.days.map(d => { const n = chosen.calendar[d] ?? 0; return <span key={d} className={`hm l${level(n)}`} title={`${n} ${n === 1 ? what.replace(/s\b/g, '') : what} on ${day(d)}`}/>; })}</div>
         <span className="hm-label">{b.label}{b.key.endsWith('-01') ? ` ${String(b.year).slice(2)}` : ''}</span>
@@ -250,12 +251,13 @@ function Donut({ title, note, parts }: { title: string; note: string; parts: Par
   </div>;
 }
 function Distribution({ summary, label }: { summary: NonNullable<CodingProfiles['summary']>; label: (p: ProfilePlatform) => string }) {
-  const { difficulty, competitive, practice } = summary.distribution;
+  const { difficulty, difficultyFrom, competitive, practice } = summary.distribution;
   if (!difficulty && !competitive.length && !practice.length) return null;
   const sites = (rows: { platform: ProfilePlatform; solved: number }[]) => rows.map(r => ({ key: r.platform, label: label(r.platform), value: r.solved, tone: `p-${r.platform}` }));
   return <section className="card cp-card" aria-label="Question distribution">
     <div className="cp-card-head"><h3>Question distribution</h3></div>
-    {difficulty && <Donut title="DSA by difficulty" note="LeetCode" parts={[{ key: 'easy', label: 'Easy', value: difficulty.easy, tone: 'easy' }, { key: 'medium', label: 'Medium', value: difficulty.medium, tone: 'medium' }, { key: 'hard', label: 'Hard', value: difficulty.hard, tone: 'hard' }]}/>}
+    {difficulty && <Donut title="DSA by difficulty" note={(difficultyFrom ?? ['leetcode']).map(label).join(' + ') + ((difficultyFrom ?? []).includes('code360') ? ' (Code360 MCQs as Basic, Moderate as Medium)' : '')}
+      parts={[...(difficulty.basic ? [{ key: 'basic', label: 'Basic', value: difficulty.basic, tone: 'basic' }] : []), { key: 'easy', label: 'Easy', value: difficulty.easy, tone: 'easy' }, { key: 'medium', label: 'Medium', value: difficulty.medium, tone: 'medium' }, { key: 'hard', label: 'Hard', value: difficulty.hard, tone: 'hard' }]}/>}
     {competitive.length > 0 && <Donut title="Competitive programming" note="Problems solved by site" parts={sites(competitive)}/>}
     {practice.length > 0 && <Donut title="Practice sites" note="Problems and challenges solved" parts={sites(practice)}/>}
   </section>;
@@ -288,6 +290,7 @@ function AccountDetails({ accounts, label }: { accounts: ProfileAccount[]; label
     if (!a.stats) return [];
     if (a.platform === 'github') { const s = a.stats as GitHubStats; return [{ a, facts: [`${number(s.publicRepos)} public repositories`, `${number(s.stars)} stars`, `${number(s.followers)} followers`], chips: s.topLanguages.map(l => l.language) }]; }
     if (a.platform === 'gfg') { const s = a.stats as GfgStats; return [{ a, facts: [`${number(s.solved)} solved`, `Score ${number(s.score)}`, `Problem of the day streak ${s.longestStreak} (longest)`], chips: [] }]; }
+    if (a.platform === 'code360') { const s = a.stats as Code360Stats; return [{ a, facts: [`${number(s.coding ?? s.solved)} coding`, ...(s.mcq ? [`${number(s.mcq)} MCQ`] : []), ...(s.level ? [`Level ${s.level}`] : []), `Longest streak ${s.longestStreak}`], chips: [] }]; }
     if (a.platform === 'leetcode') { const s = a.stats as LeetCodeStats; return [{ a, facts: [`${number(s.solved.all)} solved`, ...(s.ranking ? [`Site ranking #${number(s.ranking)}`] : [])], chips: [] }]; }
     if (a.platform === 'codeforces') { const s = a.stats as CodeforcesStats; return [{ a, facts: [`${number(s.solved)} solved`, ...(s.capped ? [`from the latest ${number(s.submissionsRead)} submissions`] : [])], chips: [] }]; }
     return [];

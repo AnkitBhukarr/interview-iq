@@ -43,6 +43,7 @@ test('a learner adds accounts on many coding sites and sees them together', asyn
   await add(page, 'GeeksforGeeks', 'asha_gfg');
   await add(page, 'HackerRank', 'asha_hr');
   await add(page, 'Kaggle', 'asha_ml');
+  await add(page, 'Code360', 'https://www.naukri.com/code360/profile/5e1f0c2a-77b4-4c1d-9a0e-3f6b2d8c9e14');
   // A second account on the same site; this one does not exist.
   await add(page, 'LeetCode', 'nobody_here');
   await expect(page.getByRole('dialog').getByRole('group', { name: 'LeetCode', exact: true }).getByRole('img', { name: 'LeetCode has no account with this name' })).toBeVisible();
@@ -53,12 +54,13 @@ test('a learner adds accounts on many coding sites and sees them together', asyn
   for (const text of ['Problem solving', 'Development', 'Machine learning', 'asha_codes', 'nobody_here', 'asha.cf', 'asha_ml']) await expect(accounts).toContainText(text);
   await expect(accounts.getByRole('link', { name: 'Open LeetCode profile asha_codes' })).toHaveAttribute('href', 'https://leetcode.com/u/asha_codes/');
   await expect(accounts).toContainText('A username was not found');
-  // 212 LeetCode + 5 Codeforces + 64 CodeChef + 38 AtCoder + 143 GeeksforGeeks + 66 HackerRank
-  await expect(page.locator('.cp-metrics')).toContainText('Questions solved528');
+  await expect(accounts).toContainText('5e1f0c2a-77b4-4c1d-9a0e-3f6b2d8c9e14');
+  // 212 LeetCode + 5 Codeforces + 64 CodeChef + 38 AtCoder + 143 GeeksforGeeks + 66 HackerRank + 42 Code360 (30 coding, 12 MCQ)
+  await expect(page.locator('.cp-metrics')).toContainText('Questions solved570');
 
   // One calendar for every site, or one site at a time.
   const activity = page.getByRole('region', { name: 'Activity in the last year' });
-  await expect(activity).toContainText('From GitHub, LeetCode, Codeforces, CodeChef, AtCoder, GeeksforGeeks, HackerRank (GitHub counts contributions)');
+  await expect(activity).toContainText('From GitHub, LeetCode, Codeforces, CodeChef, AtCoder, GeeksforGeeks, HackerRank, Code360 (GitHub counts contributions)');
   expect(await activity.locator('.hm.l1, .hm.l2, .hm.l3, .hm.l4').count()).toBeGreaterThan(150);
   expect(await activity.locator('.hm-month').count()).toBe(12);
   expect(await page.locator('.heatmap-scroll').evaluate(el => el.scrollLeft + el.clientWidth >= el.scrollWidth - 1)).toBe(true);
@@ -75,7 +77,11 @@ test('a learner adds accounts on many coding sites and sees them together', asyn
   const ratings = page.getByRole('region', { name: 'Contest ratings', exact: true });
   await expect(ratings).toContainText('1,688');
   await expect(ratings).toContainText('CodeChef');
-  await expect(page.getByRole('region', { name: 'Question distribution' })).toContainText('Medium92');
+  // Code360 MCQs are Basic; its Moderate problems join LeetCode's Medium.
+  const distribution = page.getByRole('region', { name: 'Question distribution' });
+  await expect(distribution).toContainText('Basic12');
+  await expect(distribution).toContainText('Medium102');
+  await expect(page.getByRole('region', { name: 'Account details' })).toContainText('30 coding');
   await expect(page.getByRole('region', { name: 'Topic analysis' })).toContainText('Arrays');
   await expect(page.getByRole('region', { name: 'Badges and awards' })).toContainText('100 Days Badge 2026');
 
@@ -94,12 +100,32 @@ test('a learner adds accounts on many coding sites and sees them together', asyn
   await expect(page.getByRole('status')).toContainText('refreshed a few minutes ago');
 
   await page.goto('/dashboard');
-  await expect(page.getByRole('region', { name: 'Coding profiles' })).toContainText('528 problems solved');
+  await expect(page.getByRole('region', { name: 'Coding profiles' })).toContainText('570 problems solved');
 
   for (const width of [1440, 1100, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/profiles');
     await expect(page.locator('.cp-layout')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // Each account row, its status and its link stay inside the card, however long the name.
+    expect(await page.locator('.cp-accounts li').evaluateAll(rows => rows.filter(li => {
+      const row = li.getBoundingClientRect(), card = li.closest('.cp-accounts')!.getBoundingClientRect();
+      return row.right > card.right + 0.5 || [...li.children].some(c => c.getBoundingClientRect().right > row.right + 0.5);
+    }).map(li => li.textContent))).toEqual([]);
+    // Wide screens show all twelve months of activity without scrolling.
+    if (width > 390) expect(await page.locator('.heatmap-scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   }
+
+  // The logo opens the overview (there is no Overview menu item) and the round initial opens the account page.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole('link', { name: 'Overview', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Portfolio MVP')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Your account' }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.locator('.sidebar .brand').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/profiles');
+  await page.locator('.mobile-brand').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
 });

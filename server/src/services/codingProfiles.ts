@@ -1,4 +1,4 @@
-import type { Account, AtCoderStats, Calendar, RatingPoint, CodeChefStats, CodeforcesStats, GfgStats, GitHubStats, HackerRankStats, ICodingProfile, LeetCodeStats, Platform, PlatformStats } from '../models/CodingProfile.js';
+import type { Account, AtCoderStats, Calendar, Code360Stats, RatingPoint, CodeChefStats, CodeforcesStats, GfgStats, GitHubStats, HackerRankStats, ICodingProfile, LeetCodeStats, Platform, PlatformStats } from '../models/CodingProfile.js';
 import { operationalEvent } from './monitoring.js';
 
 // Reads public profile stats. Codeforces and GitHub have official public APIs. LeetCode and GeeksforGeeks are read
@@ -22,6 +22,7 @@ const endpoints = () => ({
   hackerrank: trim(process.env.HACKERRANK_URL || 'https://www.hackerrank.com'),
   github: trim(process.env.GITHUB_API_URL || 'https://api.github.com'),
   githubWeb: trim(process.env.GITHUB_WEB_URL || 'https://github.com'),
+  code360: trim(process.env.CODE360_API_URL || 'https://www.naukri.com/code360/api/v3/public_section'),
 });
 export type SiteGroup = 'development' | 'machine_learning' | 'problem_solving';
 type Site = { label: string; group: SiteGroup; prefix: string; suffix?: string; stats: boolean; host: RegExp; pattern: RegExp; fromPath: (parts: string[]) => string | undefined };
@@ -37,7 +38,7 @@ export const SITES: Record<Platform, Site> = {
     pattern: /^[A-Za-z0-9_.-]{1,40}$/, fromPath: after('profile') },
   leetcode: { label: 'LeetCode', group: 'problem_solving', prefix: 'https://leetcode.com/u/', suffix: '/', stats: true, host: /^(?:www\.)?leetcode\.com$/,
     pattern: /^[A-Za-z0-9_-]{1,40}$/, fromPath: p => (p[0] === 'u' ? p[1] : p[0]) },
-  code360: { label: 'Code360', group: 'problem_solving', prefix: 'https://www.naukri.com/code360/profile/', stats: false, host: /^(?:www\.)?naukri\.com$/,
+  code360: { label: 'Code360', group: 'problem_solving', prefix: 'https://www.naukri.com/code360/profile/', stats: true, host: /^(?:www\.)?naukri\.com$/,
     pattern: /^[A-Za-z0-9_-]{1,64}$/, fromPath: p => (p[0] === 'code360' && p[1] === 'profile' ? p[2] : undefined) },
   gfg: { label: 'GeeksforGeeks', group: 'problem_solving', prefix: 'https://www.geeksforgeeks.org/user/', suffix: '/', stats: true, host: /^(?:www\.|auth\.)?geeksforgeeks\.org$/,
     pattern: /^[A-Za-z0-9_.-]{1,40}$/, fromPath: p => (p[0] === 'user' || p[0] === 'profile' ? p[1] : undefined) },
@@ -154,14 +155,17 @@ async function leetcode(handle: string, now: Date): Promise<LeetCodeStats> {
   for (const level of ['fundamental', 'intermediate', 'advanced']) {
     for (const t of user.tagProblemCounts?.[level] ?? []) if (typeof t?.tagName === 'string') topics.set(t.tagName.slice(0, 40), count(t.problemsSolved));
   }
-  const history = ratingHistory((body.data.userContestRankingHistory ?? []).filter((c: any) => c?.attended)
-    .map((c: any) => ({ when: count(c.contest?.startTime) * 1000, rating: c.rating, contest: c.contest?.title, rank: c.ranking })));
+  // LeetCode's attendedContestsCount can be lower than the contests its own history marks as attended; the higher wins.
+  const attendedRows = (Array.isArray(body.data.userContestRankingHistory) ? body.data.userContestRankingHistory : []).filter((c: any) => c?.attended);
+  const history = ratingHistory(attendedRows.map((c: any) => ({ when: count(c.contest?.startTime) * 1000, rating: c.rating, contest: c.contest?.title, rank: c.ranking })));
+  const lastRating = history.length ? history[history.length - 1].rating : null;
   return {
     solved: { all: ac.all ?? 0, easy: ac.easy ?? 0, medium: ac.medium ?? 0, hard: ac.hard ?? 0 },
     totals: all.easy ? { easy: all.easy, medium: all.medium ?? 0, hard: all.hard ?? 0 } : null,
     ranking: typeof user.profile?.ranking === 'number' ? user.profile.ranking : null,
-    contest: contest && typeof contest.rating === 'number'
-      ? { rating: Math.round(contest.rating), attended: count(contest.attendedContestsCount), topPercentage: typeof contest.topPercentage === 'number' ? contest.topPercentage : null } : null,
+    contest: (contest && typeof contest.rating === 'number') || lastRating !== null
+      ? { rating: typeof contest?.rating === 'number' ? Math.round(contest.rating) : lastRating!, attended: Math.max(count(contest?.attendedContestsCount), attendedRows.length),
+        topPercentage: typeof contest?.topPercentage === 'number' ? contest.topPercentage : null } : null,
     calendar, topics: topList(topics, 20), history,
     badges: (Array.isArray(user.badges) ? user.badges : []).map((b: any) => String(b?.displayName ?? '').slice(0, 60)).filter(Boolean).slice(0, 12),
   };
@@ -314,6 +318,36 @@ async function hackerrank(handle: string, now: Date): Promise<HackerRankStats> {
   };
 }
 
+// Code360 (Coding Ninjas): the public endpoints its profile page uses. Profiles are addressed by an id, not a name.
+// Only counts are kept; the name, college and photo it also returns are not.
+async function code360(handle: string, now: Date): Promise<Code360Stats> {
+  const base = endpoints().code360, id = encodeURIComponent(handle), q = 'app_context=publicsection&naukri_request=true';
+  const details = await get(`${base}/profile/user_details?uuid=${id}&${q}`);
+  if (details.status === 404) throw new NotFound();
+  const user = details.body?.data, problems = user?.dsa_domain_data?.problem_count_data;
+  if (details.status !== 200 || !problems || typeof problems !== 'object') throw new Unavailable(details.status);
+  const levels = Object.fromEntries((Array.isArray(problems.difficulty_data) ? problems.difficulty_data : []).map((d: any) => [String(d?.level).toLowerCase(), count(d?.count)]));
+  const first = since(now), today = dayKey(now.getTime());
+  const [streak, activity] = await Promise.all([
+    get(`${base}/streaks/fetch_curr_and_long_streak?uuid=${id}&${q}`).catch(() => null),
+    get(`${base}/profile/contributions?uuid=${id}&start_date=${encodeURIComponent(`${first}T00:00:00+00:00`)}&end_date=${encodeURIComponent(`${today}T23:59:59+00:00`)}&is_stats_required=true&unified=true&${q}`).catch(() => null),
+  ]);
+  const data = activity?.status === 200 ? activity.body?.data : null;
+  // type_count_map counts everything solved by kind: "0" is coding problems, the rest are the MCQs the profile page shows.
+  const types = data?.type_count_map && typeof data.type_count_map === 'object' ? data.type_count_map : {};
+  const mcq = Object.entries(types).filter(([kind]) => kind !== '0').reduce((sum, [, n]) => sum + count(n), 0);
+  const calendar = await optional(async () => {
+    const map = data?.contribution_map;
+    return map && typeof map === 'object' && !Array.isArray(map) ? calendarFrom(Object.entries(map).map(([day, v]: [string, any]) => [day, v?.total]), now) : undefined;
+  });
+  const coding = count(problems.total_count);
+  return {
+    solved: coding + mcq, coding, mcq, easy: levels.easy ?? 0, moderate: levels.moderate ?? levels.medium ?? 0, hard: levels.hard ?? 0, ninja: levels.ninja ?? 0,
+    currentStreak: count(streak?.status === 200 ? streak.body?.data?.current_streak : 0), longestStreak: count(streak?.status === 200 ? streak.body?.data?.longest_streak : 0),
+    level: typeof user.user_level_name === 'string' ? user.user_level_name.slice(0, 40) : null, calendar,
+  };
+}
+
 // GitHub's public contribution graph: each day is a cell with a date, and a tooltip with the count ("3 contributions on …").
 async function githubCalendar(handle: string, now: Date) {
   const { status, text } = await get(`${endpoints().githubWeb}/users/${encodeURIComponent(handle)}/contributions`, { headers: { Accept: 'text/html' } });
@@ -355,7 +389,8 @@ export async function fetchPlatform(platform: Platform, handle: string, now = ne
   try {
     const stats = platform === 'leetcode' ? await leetcode(handle, now) : platform === 'codeforces' ? await codeforces(handle, now)
       : platform === 'codechef' ? await codechef(handle, now) : platform === 'atcoder' ? await atcoder(handle, now) : platform === 'gfg' ? await gfg(handle, now)
-      : platform === 'hackerrank' ? await hackerrank(handle, now) : platform === 'github' ? await github(handle, now) : null;
+      : platform === 'hackerrank' ? await hackerrank(handle, now) : platform === 'github' ? await github(handle, now)
+      : platform === 'code360' ? await code360(handle, now) : null;
     if (!stats) throw new Error('This site has no readable stats.');
     return { status: 'ok', stats };
   } catch (err) {
@@ -403,7 +438,7 @@ export function solvedCount(platform: Platform, stats: PlatformStats | null | un
   if (!stats) return null;
   if (platform === 'leetcode') return (stats as LeetCodeStats).solved.all;
   if (platform === 'github') return null;
-  return (stats as CodeforcesStats | CodeChefStats | AtCoderStats | GfgStats | HackerRankStats).solved ?? null;
+  return (stats as CodeforcesStats | CodeChefStats | AtCoderStats | GfgStats | HackerRankStats | Code360Stats).solved ?? null;
 }
 // Days in a row with at least one submission, ending today or yesterday (UTC), and the longest run in the window.
 export function streaks(calendar: Calendar, now: Date) {
@@ -420,7 +455,10 @@ export function streaks(calendar: Calendar, now: Date) {
 // Contests and ratings per account, for the contest and rating panels.
 function contestInfo(platform: Platform, stats: PlatformStats | null | undefined) {
   if (!stats) return null;
-  if (platform === 'leetcode') { const s = stats as LeetCodeStats; return s.contest ? { contests: s.contest.attended, rating: s.contest.rating, maxRating: Math.max(s.contest.rating, ...s.history.map(h => h.rating)) } : null; }
+  if (platform === 'leetcode') {
+    const s = stats as LeetCodeStats, history = s.history ?? [];
+    return s.contest ? { contests: Math.max(s.contest.attended, history.length), rating: s.contest.rating, maxRating: Math.max(s.contest.rating, ...history.map(h => h.rating)) } : null;
+  }
   if (platform === 'codeforces' || platform === 'codechef' || platform === 'atcoder') {
     const s = stats as CodeforcesStats | CodeChefStats | AtCoderStats;
     return s.contests ? { contests: s.contests, rating: s.rating, maxRating: s.maxRating } : null;
@@ -435,7 +473,7 @@ const TOPIC_NAMES: Record<string, string> = { dp: 'Dynamic Programming', 'dynami
 const topicName = (tag: string) => TOPIC_NAMES[tag.toLowerCase()] ?? tag.replace(/\b\w/g, c => c.toUpperCase());
 // Practice sites count problems their own way; these groups keep like with like.
 const COMPETITIVE: Platform[] = ['codeforces', 'codechef', 'atcoder'];
-const PRACTICE: Platform[] = ['gfg', 'hackerrank'];
+const PRACTICE: Platform[] = ['gfg', 'code360', 'hackerrank'];
 export function profileView(doc: Pick<ICodingProfile, 'accounts' | 'refreshedAt'> | null, now = new Date()) {
   const list = doc?.accounts ?? [];
   const accounts = list.map(a => ({ id: String(a._id), platform: a.platform, handle: a.handle, status: a.status, url: profileUrl(a.platform, a.handle),
@@ -459,23 +497,30 @@ export function profileView(doc: Pick<ICodingProfile, 'accounts' | 'refreshedAt'
   const counted = accounts.filter(a => a.solved !== null);
   const bySite = (sites: Platform[]) => sites.flatMap(p => { const n = counted.filter(a => a.platform === p).reduce((sum, a) => sum + (a.solved ?? 0), 0);
     return counted.some(a => a.platform === p) ? [{ platform: p, solved: n }] : []; });
-  const difficulty = { easy: 0, medium: 0, hard: 0 };
+  const difficulty = { basic: 0, easy: 0, medium: 0, hard: 0 };
+  const difficultyFrom = new Set<Platform>();
   const topics = new Map<string, number>();
   const awards: { platform: Platform; name: string }[] = [];
   const contests: { accountId: string; platform: Platform; handle: string; contests: number; rating: number | null; maxRating: number | null }[] = [];
   for (const a of list) {
     if (a.platform === 'leetcode' && a.stats) {
       const s = a.stats as LeetCodeStats;
-      difficulty.easy += s.solved.easy; difficulty.medium += s.solved.medium; difficulty.hard += s.solved.hard;
+      difficulty.easy += s.solved.easy; difficulty.medium += s.solved.medium; difficulty.hard += s.solved.hard; difficultyFrom.add('leetcode');
       for (const t of s.topics ?? []) topics.set(topicName(t.tag), (topics.get(topicName(t.tag)) ?? 0) + t.count);
       for (const name of s.badges ?? []) awards.push({ platform: a.platform, name });
+    }
+    // Code360's MCQs count as basic, Moderate as medium, and Ninja problems as hard.
+    if (a.platform === 'code360' && a.stats) {
+      const s = a.stats as Code360Stats;
+      difficulty.basic += s.mcq ?? 0; difficulty.easy += s.easy; difficulty.medium += s.moderate; difficulty.hard += s.hard + s.ninja; difficultyFrom.add('code360');
     }
     if (a.platform === 'codeforces' && a.stats) for (const t of (a.stats as CodeforcesStats).topTags) topics.set(topicName(t.tag), (topics.get(topicName(t.tag)) ?? 0) + t.count);
     if (a.platform === 'hackerrank' && a.stats) for (const b of (a.stats as HackerRankStats).badges) awards.push({ platform: a.platform, name: `${b.name} ${'★'.repeat(Math.min(b.stars, 7))}` });
     const info = contestInfo(a.platform, a.stats);
     if (info) contests.push({ accountId: String(a._id), platform: a.platform, handle: a.handle, ...info });
   }
-  const stale = list.some(a => a.status !== 'linked' && (a.status === 'pending' || !a.checkedAt || now.getTime() - new Date(a.checkedAt).getTime() > STALE_MS));
+  // Accounts stored as links on a site that now has stats (Code360 before December 2026) count as stale too.
+  const stale = list.some(a => SITES[a.platform].stats && (a.status === 'pending' || a.status === 'linked' || !a.checkedAt || now.getTime() - new Date(a.checkedAt).getTime() > STALE_MS));
   return {
     accounts,
     summary: {
@@ -483,7 +528,8 @@ export function profileView(doc: Pick<ICodingProfile, 'accounts' | 'refreshedAt'
       solvedOn: [...new Set(counted.map(a => a.platform))], calendarSites,
       activeDays: Object.keys(calendar).length, streak: streaks(calendar, now), calendar, calendarStart: first, submissions: total(calendar), activity,
       contestsAttended: contests.reduce((sum, c) => sum + c.contests, 0), contests,
-      distribution: { difficulty: difficulty.easy + difficulty.medium + difficulty.hard ? difficulty : null, competitive: bySite(COMPETITIVE), practice: bySite(PRACTICE) },
+      distribution: { difficulty: difficulty.basic + difficulty.easy + difficulty.medium + difficulty.hard ? difficulty : null, difficultyFrom: [...difficultyFrom],
+        competitive: bySite(COMPETITIVE), practice: bySite(PRACTICE) },
       topics: topList(topics, 12), awards: awards.slice(0, 24),
     },
     stale, nextRefreshAt,

@@ -206,14 +206,15 @@ export interface AtCoderStats { rating: number | null; maxRating: number | null;
 export interface GfgStats { solved: number; score: number; monthlyScore: number; instituteRank: number | null; currentStreak: number; longestStreak: number }
 export interface HackerRankStats { badges: { name: string; stars: number; maxStars: number }[]; solved: number | null }
 export interface GitHubStats { publicRepos: number; followers: number; stars: number; topLanguages: { language: string; repos: number }[]; joined: string }
-export type AnyProfileStats = LeetCodeStats | CodeforcesStats | CodeChefStats | AtCoderStats | GfgStats | HackerRankStats | GitHubStats;
+export interface Code360Stats { solved: number; coding: number; mcq: number; easy: number; moderate: number; hard: number; ninja: number; currentStreak: number; longestStreak: number; level: string | null }
+export type AnyProfileStats = LeetCodeStats | CodeforcesStats | CodeChefStats | AtCoderStats | GfgStats | HackerRankStats | GitHubStats | Code360Stats;
 export interface ProfileAccount { id: string; platform: ProfilePlatform; handle: string; status: 'ok' | 'not_found' | 'unavailable' | 'pending' | 'linked'; url: string; stats: AnyProfileStats | null; solved: number | null; fetchedAt: string | null; checkedAt: string | null }
 export interface ProfileSummary {
   problemsSolved: number | null; solvedOn: ProfilePlatform[]; calendarSites: ProfilePlatform[]; activeDays: number; streak: { current: number; longest: number };
   calendar: Record<string, number>; calendarStart: string; submissions: number; contestsAttended: number;
   activity: { platform: ProfilePlatform; calendar: Record<string, number>; total: number; activeDays: number; streak: { current: number; longest: number } }[];
   contests: { accountId: string; platform: ProfilePlatform; handle: string; contests: number; rating: number | null; maxRating: number | null }[];
-  distribution: { difficulty: { easy: number; medium: number; hard: number } | null; competitive: { platform: ProfilePlatform; solved: number }[]; practice: { platform: ProfilePlatform; solved: number }[] };
+  distribution: { difficulty: { basic?: number; easy: number; medium: number; hard: number } | null; difficultyFrom: ProfilePlatform[]; competitive: { platform: ProfilePlatform; solved: number }[]; practice: { platform: ProfilePlatform; solved: number }[] };
   topics: { tag: string; count: number }[]; awards: { platform: ProfilePlatform; name: string }[];
 }
 export interface CodingProfiles { sites: ProfileSite[]; accounts: ProfileAccount[]; summary: ProfileSummary | null; stale: boolean; nextRefreshAt: string | null; limits: { perSite: number; total: number } }

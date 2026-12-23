@@ -11,13 +11,14 @@ to **5 accounts per site and 25 in all**, for example a main and a practice Leet
 | Group | Site | What is read | Source |
 | --- | --- | --- | --- |
 | Development | GitHub | Public repositories, stars on own repositories, followers, main languages, **contribution calendar** | Official REST API, and the public contributions page `github.com/users/{name}/contributions` |
-| Problem solving | LeetCode | Solved by difficulty, contest rating and history, topics, badges, **submission calendar** | `leetcode.com/graphql`, the endpoint LeetCode's own website uses |
+| Problem solving | LeetCode | Solved by difficulty, contest rating and history, topics, badges, **submission calendar** | `leetcode.com/graphql`, the endpoint LeetCode's own website uses. Contests attended is the larger of LeetCode's `attendedContestsCount` and the contests its history marks as attended: the first can lag behind |
+| | Code360 | Coding problems by level (Easy, Moderate, Hard, Ninja), MCQs, streaks, level, **daily submissions** | The public endpoints its profile page uses (`naukri.com/code360/api/v3/public_section/...`). Profiles are addressed by the id in the profile link. Solved counts coding problems plus MCQs, as Code360's page does; the name, college and photo it also returns are not kept |
 | | Codeforces | Rating and history, rank titles, solved problems, tags, **submissions per day** | Official API `user.rating`, `user.status` |
 | | CodeChef | Rating and history, stars, problems solved, **daily submissions** | The public profile page (`all_rating`, `userDailySubmissionsStats`) |
 | | AtCoder | Rating and history, colour, problems solved, **submissions per day** | `atcoder.jp/users/{name}/history/json`; solved and submissions from AtCoder Problems (kenkoooo.com, a community project) |
 | | GeeksforGeeks | Problems solved, score, problem-of-the-day streaks, **yearly submissions** | `authapi.geeksforgeeks.org` profile info and `practiceapi.geeksforgeeks.org` (see below) |
 | | HackerRank | Badges with stars, challenges solved, **submission history** | `hackerrank.com/rest/...` endpoints its website uses |
-| | Code360, InterviewBit, HackerEarth | Link only | Profiles are drawn by scripts in the browser; there is nothing to read |
+| | InterviewBit, HackerEarth | Link only | Profiles are drawn by scripts in the browser; there is nothing to read |
 | Machine learning | Kaggle | Link only | Kaggle answers automated requests with a CAPTCHA page |
 | | TensorTonic | Link only | No public stats |
 
@@ -36,17 +37,19 @@ Three columns on wide screens; two, then one, on smaller ones.
 - **Left:** the accounts, grouped (problem solving, development, machine learning), each with a status icon and a
   link to the profile; **Add platform** opens **Manage platforms**.
 - **Middle:** questions solved, active days and contests attended; an **activity heatmap** for the last 12 months,
-  one block per month, combining every site with daily data (GitHub counts contributions, the others submissions),
+  one block per month, all twelve in view (the squares scale with the card; phones scroll, newest months first), combining every site with daily data (GitHub counts contributions, the others submissions),
   with a selector for one site at a time and total, active days, longest and current streak; a contest-rating chart
   per account; topic analysis (LeetCode topics and Codeforces tags, merged under common names); badges.
-- **Right:** question distribution (LeetCode by difficulty, competitive sites, practice sites), contest ratings
+- **Right:** question distribution (by difficulty from LeetCode and Code360, with Code360 MCQs as Basic, Moderate as
+  Medium and Ninja as Hard; competitive sites; practice sites), contest ratings
   (current and highest) and details only one site has (GitHub languages, GeeksforGeeks score).
 
 Days are counted in UTC, as the sites report them.
 
 ## Behaviour
 
-- Adding an account reads it straight away (link-only sites are stored as links). Stats older than 12 hours are read
+- Adding an account reads it straight away (link-only sites are stored as links; Code360 accounts saved as links
+  before December 2026 are read at the next visit). Stats older than 12 hours are read
   again in the background when the page opens. **Refresh** reads every account again, at most once every 10 minutes
   and 40 times a day; additions and removals are limited to 60 a day.
 - Accounts on different sites are read at once; accounts on the same site one after another, a second apart for

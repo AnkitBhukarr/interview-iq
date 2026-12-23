@@ -36,7 +36,7 @@ const fake = createServer(async (req, res) => {
           : [{ difficulty: 'All', count: 150 }, { difficulty: 'Easy', count: 70 }, { difficulty: 'Medium', count: 65 }, { difficulty: 'Hard', count: 15 }] },
         tagProblemCounts: { fundamental: [{ tagName: 'Array', problemsSolved: alt ? 4 : 90 }, { tagName: 'String', problemsSolved: alt ? 0 : 30 }], intermediate: [{ tagName: 'Dynamic Programming', problemsSolved: alt ? 0 : 20 }], advanced: [] },
         submissionCalendar: JSON.stringify(alt ? { [midnight(5)]: 1 } : { [midnight(0)]: 3, [midnight(1)]: 2, [midnight(500)]: 9 }) },
-      userContestRanking: alt ? null : { rating: 1612.4, attendedContestsCount: 2, topPercentage: 24.5 },
+      userContestRanking: alt ? null : { rating: 1612.4, attendedContestsCount: 1, topPercentage: 24.5 }, // lower than the history, as LeetCode sometimes reports
       userContestRankingHistory: alt ? [] : [{ attended: false, rating: 1500, ranking: 0, contest: { title: 'Weekly Contest 1', startTime: midnight(40) } },
         { attended: true, rating: 1550.2, ranking: 4100, contest: { title: 'Weekly Contest 2', startTime: midnight(30) } },
         { attended: true, rating: 1612.4, ranking: 2100, contest: { title: 'Weekly Contest 3', startTime: midnight(20) } }],
@@ -106,6 +106,14 @@ const fake = createServer(async (req, res) => {
       <tool-tip id="tooltip-c" for="contribution-day-component-2-0" popover="manual" class="sr-only">1 contribution on a day.</tool-tip>`);
     return;
   }
+  if (path === '/c360/profile/user_details') {
+    if (url.searchParams.get('uuid') !== 'aaaaaaaa-1111-2222-3333-444444444444') { json(404, { data: null, message: 'Not found', status: 404 }); return; }
+    json(200, { data: { name: 'Asha Rao', college: 'Example College', image: 'https://example.test/a.png', user_level_name: 'Expert',
+      dsa_domain_data: { problem_count_data: { total_count: 30, difficulty_data: [{ level: 'Easy', count: 10 }, { level: 'Moderate', count: 12 }, { level: 'Hard', count: 6 }, { level: 'Ninja', count: 2 }] } } } });
+    return;
+  }
+  if (path === '/c360/streaks/fetch_curr_and_long_streak') { json(200, { data: { current_streak: 1, longest_streak: 9 } }); return; }
+  if (path === '/c360/profile/contributions') { json(200, { data: { contribution_map: { [dayOf(0)]: { total: 2, easy: 2 }, [dayOf(400)]: { total: 5 } }, type_count_map: { 0: 30, 1: 2, 2: 3 } } }); return; }
   if (path === '/gh/users/asha-dev') { json(200, { public_repos: 12, followers: 8, created_at: '2021-03-04T10:00:00Z' }); return; }
   if (path === '/gh/users/asha-dev/repos') {
     json(200, [{ fork: false, language: 'TypeScript', stargazers_count: 5 }, { fork: false, language: 'TypeScript', stargazers_count: 2 },
@@ -121,7 +129,7 @@ beforeAll(async () => {
   const base = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
   Object.assign(process.env, { LEETCODE_GRAPHQL_URL: `${base}/graphql`, CODEFORCES_API_URL: `${base}/cf`, CODECHEF_URL: `${base}/cc`, ATCODER_URL: `${base}/ac`,
     ATCODER_PROBLEMS_API_URL: `${base}/kenkoooo`, GFG_API_URL: `${base}/gfg`, GFG_PRACTICE_API_URL: `${base}/gfgp`, HACKERRANK_URL: `${base}/hr`, GITHUB_API_URL: `${base}/gh`,
-    GITHUB_WEB_URL: `${base}/ghweb` });
+    GITHUB_WEB_URL: `${base}/ghweb`, CODE360_API_URL: `${base}/c360` });
   mongo = await MongoMemoryServer.create(); await mongoose.connect(mongo.getUri());
 }, 120_000);
 afterAll(async () => { await mongoose.disconnect(); await mongo?.stop(); fake.close(); });
@@ -185,6 +193,7 @@ describe('coding profile tracker', () => {
     await add(agent, 'gfg', 'asha_gfg');
     await add(agent, 'hackerrank', 'asha_hr');
     await add(agent, 'github', 'asha-dev');
+    await add(agent, 'code360', 'https://www.naukri.com/code360/profile/aaaaaaaa-1111-2222-3333-444444444444');
     const view = (await add(agent, 'kaggle', 'ashaml')).body;
     const by = (p: string) => view.accounts.find((a: any) => a.platform === p);
     expect(by('leetcode')).toMatchObject({ handle: 'asha_codes', status: 'ok', url: 'https://leetcode.com/u/asha_codes/', solved: 150,
@@ -201,18 +210,22 @@ describe('coding profile tracker', () => {
     expect(by('hackerrank')).toMatchObject({ status: 'ok', solved: 33, stats: { badges: [{ name: 'Problem Solving', stars: 3, maxStars: 6 }, { name: 'Python', stars: 2, maxStars: 5 }] } });
     expect(by('github')).toMatchObject({ status: 'ok', solved: null, stats: { publicRepos: 12, followers: 8, stars: 8, joined: '2021-03-04', topLanguages: [{ language: 'TypeScript', repos: 2 }, { language: 'Python', repos: 1 }] } });
     expect(by('kaggle')).toMatchObject({ status: 'linked', stats: null, url: 'https://www.kaggle.com/ashaml' });
+    expect(by('code360')).toMatchObject({ status: 'ok', solved: 35, stats: { coding: 30, mcq: 5, easy: 10, moderate: 12, hard: 6, ninja: 2, currentStreak: 1, longestStreak: 9, level: 'Expert' } });
+    expect(JSON.stringify(by('code360'))).not.toMatch(/Asha Rao|Example College|a\.png/); // only counts are kept
     // Activity: LeetCode, Codeforces, CodeChef, AtCoder, GeeksforGeeks, HackerRank and GitHub in one calendar.
-    expect(view.summary).toMatchObject({ problemsSolved: 150 + 3 + 87 + 64 + 120 + 33, activeDays: 4, streak: { current: 4, longest: 4 }, submissions: 20,
-      calendarSites: ['leetcode', 'codeforces', 'codechef', 'atcoder', 'gfg', 'hackerrank', 'github'],
+    expect(view.summary).toMatchObject({ problemsSolved: 150 + 3 + 87 + 64 + 120 + 33 + 35, activeDays: 4, streak: { current: 4, longest: 4 }, submissions: 22,
+      calendarSites: ['leetcode', 'codeforces', 'codechef', 'atcoder', 'gfg', 'hackerrank', 'github', 'code360'],
       contestsAttended: 2 + 3 + 3 + 2,
-      distribution: { difficulty: { easy: 70, medium: 65, hard: 15 }, competitive: [{ platform: 'codeforces', solved: 3 }, { platform: 'codechef', solved: 87 }, { platform: 'atcoder', solved: 64 }],
-        practice: [{ platform: 'gfg', solved: 120 }, { platform: 'hackerrank', solved: 33 }] } });
+      // Code360's MCQs count as basic, Moderate as medium and Ninja as hard.
+      distribution: { difficulty: { basic: 5, easy: 70 + 10, medium: 65 + 12, hard: 15 + 6 + 2 }, difficultyFrom: ['leetcode', 'code360'],
+        competitive: [{ platform: 'codeforces', solved: 3 }, { platform: 'codechef', solved: 87 }, { platform: 'atcoder', solved: 64 }],
+        practice: [{ platform: 'gfg', solved: 120 }, { platform: 'code360', solved: 35 }, { platform: 'hackerrank', solved: 33 }] } });
     expect(view.summary.contests.map((c: any) => [c.platform, c.rating, c.maxRating])).toEqual([['leetcode', 1612, 1612], ['codeforces', 1520, 1650], ['codechef', 1688, 1720], ['atcoder', 1004, 1004]]);
     expect(view.summary.topics.slice(0, 3)).toEqual([{ tag: 'Arrays', count: 90 }, { tag: 'Strings', count: 30 }, { tag: 'Dynamic Programming', count: 21 }]);
     expect(view.summary.awards).toEqual([{ platform: 'leetcode', name: '100 Days Badge' }, { platform: 'hackerrank', name: 'Problem Solving ★★★' }, { platform: 'hackerrank', name: 'Python ★★' }]);
-    expect(view.summary.calendar).toEqual({ [dayOf(0)]: 3 + 2 + 2 + 4 + 1 + 1, [dayOf(1)]: 2 + 1, [dayOf(2)]: 2, [dayOf(3)]: 2 });
+    expect(view.summary.calendar).toEqual({ [dayOf(0)]: 3 + 2 + 2 + 4 + 1 + 1 + 2, [dayOf(1)]: 2 + 1, [dayOf(2)]: 2, [dayOf(3)]: 2 });
     expect(view.summary.activity.map((a: any) => [a.platform, a.total, a.activeDays])).toEqual([['leetcode', 5, 2], ['codeforces', 4, 2], ['codechef', 2, 1], ['atcoder', 1, 1],
-      ['gfg', 4, 1], ['hackerrank', 1, 1], ['github', 3, 2]]);
+      ['gfg', 4, 1], ['hackerrank', 1, 1], ['github', 3, 2], ['code360', 2, 1]]);
     expect(view.summary.activity.find((a: any) => a.platform === 'github')).toMatchObject({ calendar: { [dayOf(0)]: 1, [dayOf(2)]: 2 }, streak: { current: 1, longest: 1 } });
     // Nothing about the account goes to the other sites, and the link-only site is never contacted.
     const sent = JSON.stringify(seen);
@@ -249,7 +262,8 @@ describe('coding profile tracker', () => {
   it('reports a missing account, keeps old stats when a site does not answer, and retries a busy Codeforces once', async () => {
     const { agent } = await register();
     await add(agent, 'leetcode', 'asha_codes');
-    for (const [p, h] of [['codeforces', 'nobody'], ['codechef', 'nobody_chef'], ['atcoder', 'nobody_ac'], ['gfg', 'nobody_gfg'], ['hackerrank', 'nobody_hr'], ['github', 'missing-user']]) {
+    for (const [p, h] of [['codeforces', 'nobody'], ['codechef', 'nobody_chef'], ['atcoder', 'nobody_ac'], ['gfg', 'nobody_gfg'], ['hackerrank', 'nobody_hr'], ['github', 'missing-user'],
+      ['code360', '00000000-0000-0000-0000-000000000000']]) {
       const view = (await add(agent, p, h)).body;
       expect(view.accounts.find((a: any) => a.platform === p)).toMatchObject({ status: 'not_found', stats: null });
     }
@@ -270,6 +284,10 @@ describe('coding profile tracker', () => {
     const view = (await agent.get('/api/coding-profiles').expect(200)).body;
     expect(view.accounts).toEqual([expect.objectContaining({ platform: 'github', handle: 'asha-dev', status: 'ok' })]);
     expect((await CodingProfile.collection.findOne({ _id: doc!._id }))!.github).toBeUndefined();
+    await CodingProfile.updateOne({ _id: doc!._id }, { $push: { accounts: { platform: 'code360', handle: 'aaaaaaaa-1111-2222-3333-444444444444', status: 'linked', stats: null, addedAt: new Date(), checkedAt: new Date() } } });
+    expect((await agent.get('/api/coding-profiles').expect(200)).body.stale).toBe(true);
+    const read = (await agent.post('/api/coding-profiles/refresh').expect(200)).body;
+    expect(read.accounts.find((a: any) => a.platform === 'code360')).toMatchObject({ status: 'ok', solved: 35 });
   });
 
   it('keeps each person\'s profiles private, includes them in the export and needs sign-in', async () => {

@@ -121,6 +121,18 @@ const fakeProfiles = createServer(async (req, res) => {
     html(days.map((d, i) => `<td data-date="${dateAgo(d)}" id="day-${i}" class="ContributionCalendar-day"></td><tool-tip for="day-${i}">${1 + d % 6} contributions on a day.</tool-tip>`).join(''));
     return;
   }
+  // Code360 addresses profiles by a long id, which tests that long names stay inside their rows.
+  if (path === '/c360/profile/user_details') {
+    if (url.searchParams.get('uuid') !== '5e1f0c2a-77b4-4c1d-9a0e-3f6b2d8c9e14') { json(404, { data: null, message: 'Not found' }); return; }
+    json(200, { data: { user_level_name: 'Specialist', dsa_domain_data: { problem_count_data: { total_count: 30,
+      difficulty_data: [{ level: 'Easy', count: 12 }, { level: 'Moderate', count: 10 }, { level: 'Hard', count: 6 }, { level: 'Ninja', count: 2 }] } } } });
+    return;
+  }
+  if (path === '/c360/streaks/fetch_curr_and_long_streak') { json(200, { data: { current_streak: 0, longest_streak: 15 } }); return; }
+  if (path === '/c360/profile/contributions') {
+    json(200, { data: { contribution_map: Object.fromEntries(busy(7, 9).map(d => [dateAgo(d), { total: 1 + d % 3 }])), type_count_map: { 0: 30, 1: 4, 2: 8 } } });
+    return;
+  }
   json(404, { message: 'Not Found' });
 });
 await new Promise<void>(resolve => fakeProfiles.listen(0, '127.0.0.1', resolve));
@@ -128,7 +140,7 @@ await new Promise<void>(resolve => fakeProfiles.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${(fakeProfiles.address() as AddressInfo).port}`;
   Object.assign(process.env, { LEETCODE_GRAPHQL_URL: `${base}/graphql`, CODEFORCES_API_URL: `${base}/cf`, CODECHEF_URL: `${base}/cc`, ATCODER_URL: `${base}/ac`,
     ATCODER_PROBLEMS_API_URL: `${base}/kenkoooo`, GFG_API_URL: `${base}/gfg`, GFG_PRACTICE_API_URL: `${base}/gfgp`, HACKERRANK_URL: `${base}/hr`,
-    GITHUB_API_URL: `${base}/gh`, GITHUB_WEB_URL: `${base}/ghweb` });
+    GITHUB_API_URL: `${base}/gh`, GITHUB_WEB_URL: `${base}/ghweb`, CODE360_API_URL: `${base}/c360` });
 }
 const { app } = await import('../src/app.js');
 const mongo = await MongoMemoryServer.create();

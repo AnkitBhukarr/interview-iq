@@ -32,7 +32,9 @@ export type AtCoderStats = { rating: number | null; maxRating: number | null; co
 export type HackerRankStats = { badges: { name: string; stars: number; maxStars: number }[]; solved: number | null; calendar?: Calendar };
 export type GfgStats = { solved: number; score: number; monthlyScore: number; instituteRank: number | null; currentStreak: number; longestStreak: number; calendar?: Calendar };
 export type GitHubStats = { publicRepos: number; followers: number; stars: number; topLanguages: { language: string; repos: number }[]; joined: string; calendar?: Calendar };
-export type PlatformStats = LeetCodeStats | CodeforcesStats | CodeChefStats | AtCoderStats | GfgStats | HackerRankStats | GitHubStats;
+// Code360: coding problems (levels Easy, Moderate, Hard and Ninja, harder still) plus MCQs; solved counts both.
+export type Code360Stats = { solved: number; coding: number; mcq: number; easy: number; moderate: number; hard: number; ninja: number; currentStreak: number; longestStreak: number; level: string | null; calendar?: Calendar };
+export type PlatformStats = LeetCodeStats | CodeforcesStats | CodeChefStats | AtCoderStats | GfgStats | HackerRankStats | GitHubStats | Code360Stats;
 export type Account = {
   _id: mongoose.Types.ObjectId;
   platform: Platform;
