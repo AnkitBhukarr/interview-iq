@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Activity, Award, CircleAlert, CircleCheck, ExternalLink, Link2, LoaderCircle, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
-import { api, ApiError, type AtCoderStats, type Code360Stats, type CodeChefStats, type CodeforcesStats, type CodingProfiles, type GfgStats, type GitHubStats, type LeetCodeStats, type ProfileAccount, type ProfilePlatform, type ProfileSite, type RatingPoint } from '../lib/api';
+import { Activity, Award, CircleAlert, CircleCheck, ExternalLink, Link2, LoaderCircle, Plus, Settings2, Trash2, X } from 'lucide-react';
+import { api, type AtCoderStats, type Code360Stats, type CodeChefStats, type CodeforcesStats, type CodingProfiles, type GfgStats, type GitHubStats, type LeetCodeStats, type ProfileAccount, type ProfilePlatform, type ProfileSite, type RatingPoint } from '../lib/api';
 import { LoadingScreen } from '../components/Layout';
 
 // Coding profiles: accounts on coding sites, their public stats and a combined picture of a learner's practice.
@@ -18,12 +18,12 @@ function ago(iso: string) {
   return rtf.format(-Math.round(minutes / 1440), 'day');
 }
 const refreshProfiles = () => api<CodingProfiles>('/coding-profiles/refresh', { method: 'POST', timeoutMs: 90_000 });
+const list = (names: string[]) => new Intl.ListFormat('en').format(names);
 export function SiteMark({ platform }: { platform: ProfilePlatform }) { return <span className={`site-mark ${platform}`} aria-hidden="true">{MARK[platform]}</span>; }
 
 export function ProfilesPage() {
   const [data, setData] = useState<CodingProfiles | null>(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [managing, setManaging] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => {
@@ -31,49 +31,40 @@ export function ProfilesPage() {
     api<CodingProfiles>('/coding-profiles').then(d => {
       if (!live) return;
       setData(d);
-      // Stats older than about half a day are read again in the background.
+      // Numbers older than an hour are read again in the background.
       if (d.stale && !d.nextRefreshAt) {
         setRefreshing(true);
-        refreshProfiles().then(r => { if (live) setData(r); }).catch(() => {}).finally(() => { if (live) setRefreshing(false); });
+        // A refused refresh can mean the accounts were just read: by another tab, or by this request when its first reply was
+        // lost and the browser sent it again. Either way the server has the newest numbers.
+        refreshProfiles().catch(() => api<CodingProfiles>('/coding-profiles')).then(r => { if (live) setData(r); }).catch(() => {}).finally(() => { if (live) setRefreshing(false); });
       }
     }).catch(e => { if (live) setError(e.message); });
     return () => { live = false; };
   }, []);
-  async function onRefresh() {
-    setRefreshing(true); setError(''); setNotice('');
-    try { setData(await refreshProfiles()); }
-    catch (e) {
-      if (e instanceof ApiError && e.status === 429) setNotice('Your profiles were refreshed a few minutes ago. Try again in a little while.');
-      else setError(e instanceof Error ? e.message : 'Refresh failed.');
-    } finally { setRefreshing(false); }
-  }
   if (!data) return error ? <div className="alert error" role="alert">{error}</div> : <LoadingScreen/>;
   const label = (p: ProfilePlatform) => data.sites.find(s => s.id === p)?.label ?? p;
   const s = data.summary;
-  const readable = data.accounts.some(a => data.sites.find(x => x.id === a.platform)?.stats);
   return <div className="page-enter cp-page">
     <div className="page-heading"><div><span className="eyebrow"><Activity size={14}/> CODING PROFILES</span><h1>Coding profiles</h1>
       <p>Your practice on LeetCode, Codeforces, CodeChef, GitHub and more, in one place.</p></div>
       {data.accounts.length > 0 && <div className="profile-actions">
         <button type="button" className="button secondary" onClick={() => setManaging(true)}><Settings2 size={15}/> Manage platforms</button>
-        {readable && <button type="button" className="button primary" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/> {refreshing ? 'Refreshing…' : 'Refresh'}</button>}
       </div>}
     </div>
     {error && <div className="alert error" role="alert">{error}</div>}
-    {notice && <div className="alert warning" role="status">{notice}</div>}
     {!data.accounts.length ? <section className="card cp-empty">
       <h2>Bring your coding profiles together</h2>
       <p>Add the sites you practise on. InterviewIQ reads each one's public profile and shows your problems solved, contest ratings, topics and streaks here, next to your interview practice.</p>
       {/* After the first account the dashboard appears, with this list in a dialog so more can be added straight away. */}
       <PlatformManager data={data} onChange={d => { setData(d); if (d.accounts.length) setManaging(true); }}/>
     </section> : <div className="cp-layout">
-      <aside className="cp-side"><AccountsPanel data={data} label={label} onManage={() => setManaging(true)}/></aside>
+      <aside className="cp-side"><AccountsPanel data={data} updating={refreshing} label={label} onManage={() => setManaging(true)}/></aside>
       <div className="cp-main">
         {s && <div className="cp-metrics">
           <Figure label="Questions solved" value={s.problemsSolved === null ? '—' : number(s.problemsSolved)} note={s.solvedOn.length ? s.solvedOn.map(label).join(' · ') : 'Add a problem-solving site'}/>
           <Figure label="Total submissions" value={s.allTime.submissions === null ? '—' : `${number(s.allTime.submissions)}${s.allTime.capped ? '+' : ''}`}
             note={[s.allTime.sites.length ? `All time: ${s.allTime.sites.map(x => `${label(x.platform)} ${number(x.submissions)}`).join(' · ')}` : 'No submissions to count yet',
-              s.allTime.without.length ? `${s.allTime.without.map(label).join(' and ')} not included: total not available` : ''].filter(Boolean).join('. ')}/>
+              s.allTime.without.length ? `${list(s.allTime.without.map(label))} not included: total not available` : ''].filter(Boolean).join('. ')}/>
           <Figure label="Active days" value={number(s.activeDays)} note={s.calendarSites.length ? `In the last year, across ${s.calendarSites.length} ${s.calendarSites.length === 1 ? 'site' : 'sites'}` : 'No daily activity yet'}/>
           <Figure label="Contests attended" value={number(s.contestsAttended)} note={s.contests.length ? s.contests.map(c => `${label(c.platform)} ${c.contests}`).join(' · ') : 'No rated contests yet'}/>
         </div>}
@@ -91,7 +82,7 @@ export function ProfilesPage() {
         <AccountDetails accounts={data.accounts} label={label}/>
       </div>
     </div>}
-    <p className="profile-footnote">Numbers come from each site's public profile and are refreshed about twice a day. Codeforces and GitHub have official APIs; LeetCode,
+    <p className="profile-footnote">Numbers come from each site's public profile and update by themselves when you open this page, at most once an hour. Codeforces and GitHub have official APIs; LeetCode,
       CodeChef, AtCoder, GeeksforGeeks, Code360 and HackerRank are read the way their own websites load them, so a site may stop updating if it changes. Link-only sites have no public
       stats. Only your usernames are sent to these sites.</p>
     {managing && <ManageDialog data={data} onChange={setData} onClose={() => setManaging(false)}/>}
@@ -111,7 +102,7 @@ function StatusIcon({ account, siteLabel }: { account: ProfileAccount; siteLabel
   return <span className={`cp-status ${tone}`} role="img" aria-label={text} title={text}><Icon size={16}/></span>;
 }
 
-function AccountsPanel({ data, label, onManage }: { data: CodingProfiles; label: (p: ProfilePlatform) => string; onManage: () => void }) {
+function AccountsPanel({ data, updating, label, onManage }: { data: CodingProfiles; updating: boolean; label: (p: ProfilePlatform) => string; onManage: () => void }) {
   const latest = data.accounts.map(a => a.fetchedAt).filter((x): x is string => !!x).sort().at(-1);
   return <section className="card cp-accounts" aria-label="Your accounts">
     {GROUPS.map(g => {
@@ -127,7 +118,7 @@ function AccountsPanel({ data, label, onManage }: { data: CodingProfiles; label:
       </div>;
     })}
     <button type="button" className="button secondary full" onClick={onManage}><Plus size={15}/> Add platform</button>
-    {latest && <p className="cp-updated">Updated {ago(latest)}</p>}
+    {(updating || latest) && <p className="cp-updated" role="status">{updating ? 'Updating…' : `Updated ${ago(latest!)}`}</p>}
     {data.accounts.some(a => a.status === 'not_found') && <p className="cp-problem"><CircleAlert size={14}/> A username was not found. Check it under Manage platforms.</p>}
   </section>;
 }
@@ -256,16 +247,16 @@ function Donut({ title, note, parts }: { title: string; note: string; parts: Par
     </div>
   </div>;
 }
+const LEVELS = [['basic', 'Basic'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['other', 'No level']] as const;
+// DSA questions from every practice site in one chart by difficulty; competitive programming by site.
 function Distribution({ summary, label }: { summary: NonNullable<CodingProfiles['summary']>; label: (p: ProfilePlatform) => string }) {
-  const { difficulty, difficultyFrom, competitive, practice } = summary.distribution;
-  if (!difficulty && !competitive.length && !practice.length) return null;
-  const sites = (rows: { platform: ProfilePlatform; solved: number }[]) => rows.map(r => ({ key: r.platform, label: label(r.platform), value: r.solved, tone: `p-${r.platform}` }));
+  const { dsa, competitive } = summary.distribution;
+  if (!dsa && !competitive.length) return null;
   return <section className="card cp-card" aria-label="Question distribution">
     <div className="cp-card-head"><h3>Question distribution</h3></div>
-    {difficulty && <Donut title="DSA by difficulty" note={(difficultyFrom ?? ['leetcode']).map(label).join(' + ') + ((difficultyFrom ?? []).includes('code360') ? ' (Code360 MCQs as Basic, Moderate as Medium)' : '')}
-      parts={[...(difficulty.basic ? [{ key: 'basic', label: 'Basic', value: difficulty.basic, tone: 'basic' }] : []), { key: 'easy', label: 'Easy', value: difficulty.easy, tone: 'easy' }, { key: 'medium', label: 'Medium', value: difficulty.medium, tone: 'medium' }, { key: 'hard', label: 'Hard', value: difficulty.hard, tone: 'hard' }]}/>}
-    {competitive.length > 0 && <Donut title="Competitive programming" note="Problems solved by site" parts={sites(competitive)}/>}
-    {practice.length > 0 && <Donut title="Practice sites" note="Problems and challenges solved" parts={sites(practice)}/>}
+    {dsa && <Donut title="DSA questions" note={dsa.sites.map(s => `${label(s.platform)} ${number(s.solved)}`).join(' · ')}
+      parts={LEVELS.filter(([key]) => (key !== 'basic' && key !== 'other') || dsa[key] > 0).map(([key, name]) => ({ key, label: name, value: dsa[key], tone: key }))}/>}
+    {competitive.length > 0 && <Donut title="Competitive programming" note="Problems solved by site" parts={competitive.map(r => ({ key: r.platform, label: label(r.platform), value: r.solved, tone: `p-${r.platform}` }))}/>}
   </section>;
 }
 

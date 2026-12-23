@@ -80,10 +80,13 @@ test('a learner adds accounts on many coding sites and sees them together', asyn
   const ratings = page.getByRole('region', { name: 'Contest ratings', exact: true });
   await expect(ratings).toContainText('1,688');
   await expect(ratings).toContainText('CodeChef');
-  // Code360 MCQs are Basic; its Moderate problems join LeetCode's Medium.
+  // One DSA chart for LeetCode, GeeksforGeeks, Code360 (MCQs as Basic) and HackerRank, which gives no difficulty.
   const distribution = page.getByRole('region', { name: 'Question distribution' });
-  await expect(distribution).toContainText('Basic12');
-  await expect(distribution).toContainText('Medium102');
+  await expect(distribution).toContainText('LeetCode 212 · GeeksforGeeks 143 · Code360 42 · HackerRank 66');
+  await expect(distribution).toContainText('Basic25');
+  await expect(distribution).toContainText('No level66');
+  await expect(distribution).not.toContainText('Practice sites');
+  await expect(distribution).toContainText('Medium157');
   await expect(page.getByRole('region', { name: 'Account details' })).toContainText('30 coding');
   await expect(page.getByRole('region', { name: 'Topic analysis' })).toContainText('Arrays');
   await expect(page.getByRole('region', { name: 'Badges and awards' })).toContainText('100 Days Badge 2026');
@@ -95,17 +98,26 @@ test('a learner adds accounts on many coding sites and sees them together', asyn
   await page.keyboard.press('Escape');
   await expect(accounts).not.toContainText('A username was not found');
 
-  // One refresh reads every site again; a second straight away is turned down politely.
-  await page.getByRole('button', { name: 'Refresh' }).click();
-  await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled({ timeout: 20_000 });
-  await expect(accounts).toContainText('Updated just now');
-  await page.getByRole('button', { name: 'Refresh' }).click();
-  await expect(page.getByRole('status')).toContainText('refreshed a few minutes ago');
+  // There is no refresh button: opening the page with old numbers reads every site again. A reply that is lost comes back
+  // as "too soon" (429) when the browser asks twice; the new numbers appear all the same.
+  await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0);
+  for (const status of [200, 429]) {
+    await page.route('**/api/coding-profiles', async route => {
+      const response = await route.fetch(), body = await response.json();
+      body.stale = true; body.nextRefreshAt = null; body.summary.problemsSolved = 1;
+      await route.fulfill({ response, json: body });
+    }, { times: 1 });
+    const refreshed = page.waitForResponse(r => r.url().endsWith('/api/coding-profiles/refresh') && r.status() === status, { timeout: 25_000 });
+    await page.goto('/profiles');
+    await refreshed;
+    await expect(page.locator('.cp-metrics')).toContainText('Questions solved570');
+    await expect(accounts).toContainText('Updated just now');
+  }
 
   await page.goto('/dashboard');
   await expect(page.getByRole('region', { name: 'Coding profiles' })).toContainText('570 problems solved');
 
-  for (const width of [1440, 1100, 390]) {
+  for (const width of [1440, 1366, 1100, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/profiles');
     await expect(page.locator('.cp-layout')).toBeVisible();
@@ -115,6 +127,20 @@ test('a learner adds accounts on many coding sites and sees them together', asyn
       const row = li.getBoundingClientRect(), card = li.closest('.cp-accounts')!.getBoundingClientRect();
       return row.right > card.right + 0.5 || [...li.children].some(c => c.getBoundingClientRect().right > row.right + 0.5);
     }).map(li => li.textContent))).toEqual([]);
+    // However far down the page is scrolled, the accounts panel (it stays in view on wide screens) never covers another card.
+    expect(await page.evaluate(async () => {
+      const panel = document.querySelector('.cp-accounts')!, covered = new Set<string>();
+      for (let y = 0; y <= document.documentElement.scrollHeight; y += 200) {
+        window.scrollTo(0, y); await new Promise(r => requestAnimationFrame(r));
+        const a = panel.getBoundingClientRect();
+        for (const card of document.querySelectorAll('.cp-main .card, .cp-right .card')) {
+          const b = card.getBoundingClientRect();
+          if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) covered.add(card.getAttribute('aria-label') ?? card.className);
+        }
+      }
+      window.scrollTo(0, 0);
+      return [...covered];
+    })).toEqual([]);
     // Wide screens show all twelve months of activity without scrolling.
     if (width > 390) expect(await page.locator('.heatmap-scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   }

@@ -303,13 +303,27 @@ async function gfgActivity(handle: string, created: unknown, now: Date): Promise
   const older = firstYear ? await optional(async () => (await Promise.all(Array.from({ length: Math.max(0, year - 1 - firstYear) }, (_, i) => read(firstYear + i)))).flat()) : undefined;
   return { calendar: calendarFrom(recent, now), submissions: older ? [...older, ...recent].reduce((sum, [, n]) => sum + count(n), 0) : null };
 }
+// The same endpoint without a year lists every solved question under its difficulty. Only how many there are is kept.
+async function gfgLevels(handle: string) {
+  const res = await get(`${endpoints().gfgPractice}/api/v1/user/problems/submissions/`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ handle, requestType: '', year: '', month: '' }) });
+  const result = res.body?.result;
+  if (res.status !== 200 || !result || typeof result !== 'object' || Array.isArray(result)) return undefined;
+  const levels = { basic: 0, easy: 0, medium: 0, hard: 0 };
+  for (const [name, questions] of Object.entries(result)) {
+    const level = name.toLowerCase() === 'school' ? 'basic' : name.toLowerCase();
+    if (level in levels && questions && typeof questions === 'object') levels[level as keyof typeof levels] += Object.keys(questions).length;
+  }
+  return levels;
+}
 async function gfg(handle: string, now: Date): Promise<GfgStats> {
   const { status, body } = await get(`${endpoints().gfg}/api-get/user-profile-info/?handle=${encodeURIComponent(handle)}`);
   if (status === 400 && /not found/i.test(String(body?.message))) throw new NotFound();
   const d = body?.data;
   if (status !== 200 || !d || typeof d !== 'object') throw new Unavailable(status);
-  return { solved: count(d.total_problems_solved), score: count(d.score), monthlyScore: count(d.monthly_score), instituteRank: maybe(d.institute_rank) || null,
-    currentStreak: count(d.pod_solved_current_streak), longestStreak: count(d.pod_solved_longest_streak), ...await gfgActivity(handle, d.created_date, now) };
+  const [levels, activity] = await Promise.all([optional(() => gfgLevels(handle)), gfgActivity(handle, d.created_date, now)]);
+  return { solved: count(d.total_problems_solved), levels: levels ?? null, score: count(d.score), monthlyScore: count(d.monthly_score), instituteRank: maybe(d.institute_rank) || null,
+    currentStreak: count(d.pod_solved_current_streak), longestStreak: count(d.pod_solved_longest_streak), ...activity };
 }
 
 async function hackerrank(handle: string, now: Date): Promise<HackerRankStats> {
@@ -439,7 +453,8 @@ export function applyResult(account: Pick<Account, 'stats' | 'fetchedAt'>, resul
   return { status: 'unavailable', stats: account.stats ?? null, fetchedAt: account.fetchedAt, checkedAt: now };
 }
 
-export const STALE_MS = 12 * 3600_000;
+// Accounts are read again when the page opens and the numbers are older than this.
+export const STALE_MS = 3600_000;
 export const REFRESH_COOLDOWN_MS = 10 * 60_000;
 const withoutCalendar = (stats: PlatformStats | null | undefined) => {
   if (!stats) return null;
@@ -490,9 +505,9 @@ const TOPIC_NAMES: Record<string, string> = { dp: 'Dynamic Programming', 'dynami
   'breadth-first search': 'DFS and BFS', trees: 'Trees', tree: 'Trees', 'hash table': 'Hashing', hashing: 'Hashing', sorting: 'Sorting', sortings: 'Sorting', 'two pointers': 'Two Pointers',
   'number theory': 'Number Theory', 'data structures': 'Data Structures', implementation: 'Implementation', 'bit manipulation': 'Bit Manipulation', bitmasks: 'Bit Manipulation' };
 const topicName = (tag: string) => TOPIC_NAMES[tag.toLowerCase()] ?? tag.replace(/\b\w/g, c => c.toUpperCase());
-// Practice sites count problems their own way; these groups keep like with like.
+// Question distribution: competitive sites by site, everything else as one set of DSA questions by difficulty.
 const COMPETITIVE: Platform[] = ['codeforces', 'codechef', 'atcoder'];
-const PRACTICE: Platform[] = ['gfg', 'code360', 'hackerrank'];
+const DSA: Platform[] = ['leetcode', 'gfg', 'code360', 'hackerrank'];
 export function profileView(doc: Pick<ICodingProfile, 'accounts' | 'refreshedAt'> | null, now = new Date()) {
   const list = doc?.accounts ?? [];
   const accounts = list.map(a => ({ id: String(a._id), platform: a.platform, handle: a.handle, status: a.status, url: profileUrl(a.platform, a.handle),
@@ -522,32 +537,39 @@ export function profileView(doc: Pick<ICodingProfile, 'accounts' | 'refreshedAt'
   const counted = accounts.filter(a => a.solved !== null);
   const bySite = (sites: Platform[]) => sites.flatMap(p => { const n = counted.filter(a => a.platform === p).reduce((sum, a) => sum + (a.solved ?? 0), 0);
     return counted.some(a => a.platform === p) ? [{ platform: p, solved: n }] : []; });
-  const difficulty = { basic: 0, easy: 0, medium: 0, hard: 0 };
-  const difficultyFrom = new Set<Platform>();
+  // other: solved on a site that gives no difficulty for them (HackerRank, or GeeksforGeeks when its list cannot be read).
+  const levels = { basic: 0, easy: 0, medium: 0, hard: 0, other: 0 };
   const topics = new Map<string, number>();
   const awards: { platform: Platform; name: string }[] = [];
   const contests: { accountId: string; platform: Platform; handle: string; contests: number; rating: number | null; maxRating: number | null }[] = [];
   for (const a of list) {
     if (a.platform === 'leetcode' && a.stats) {
       const s = a.stats as LeetCodeStats;
-      difficulty.easy += s.solved.easy; difficulty.medium += s.solved.medium; difficulty.hard += s.solved.hard; difficultyFrom.add('leetcode');
+      levels.easy += s.solved.easy; levels.medium += s.solved.medium; levels.hard += s.solved.hard;
       for (const t of s.topics ?? []) topics.set(topicName(t.tag), (topics.get(topicName(t.tag)) ?? 0) + t.count);
       for (const name of s.badges ?? []) awards.push({ platform: a.platform, name });
     }
     // Code360's MCQs count as basic, Moderate as medium, and Ninja problems as hard.
     if (a.platform === 'code360' && a.stats) {
       const s = a.stats as Code360Stats;
-      difficulty.basic += s.mcq ?? 0; difficulty.easy += s.easy; difficulty.medium += s.moderate; difficulty.hard += s.hard + s.ninja; difficultyFrom.add('code360');
+      levels.basic += s.mcq ?? 0; levels.easy += s.easy; levels.medium += s.moderate; levels.hard += s.hard + s.ninja;
+    }
+    if (a.platform === 'gfg' && a.stats) {
+      const l = (a.stats as GfgStats).levels;
+      if (l) { levels.basic += l.basic; levels.easy += l.easy; levels.medium += l.medium; levels.hard += l.hard; }
     }
     if (a.platform === 'codeforces' && a.stats) for (const t of (a.stats as CodeforcesStats).topTags) topics.set(topicName(t.tag), (topics.get(topicName(t.tag)) ?? 0) + t.count);
     if (a.platform === 'hackerrank' && a.stats) for (const b of (a.stats as HackerRankStats).badges) awards.push({ platform: a.platform, name: `${b.name} ${'★'.repeat(Math.min(b.stars, 7))}` });
     const info = contestInfo(a.platform, a.stats);
     if (info) contests.push({ accountId: String(a._id), platform: a.platform, handle: a.handle, ...info });
   }
+  const dsaSites = bySite(DSA), dsaTotal = dsaSites.reduce((sum, s) => sum + s.solved, 0);
+  levels.other = Math.max(0, dsaTotal - levels.basic - levels.easy - levels.medium - levels.hard);
   // Accounts stored as links on a site that now has stats (Code360 before December 2026) count as stale too, and so do
-  // stats read before all-time submissions were added.
-  const lacksTotal = (a: Account) => a.status === 'ok' && !!a.stats && a.platform !== 'github' && a.platform !== 'codeforces' && (a.stats as LeetCodeStats).submissions === undefined;
-  const stale = list.some(a => SITES[a.platform].stats && (lacksTotal(a) || a.status === 'pending' || a.status === 'linked' || !a.checkedAt || now.getTime() - new Date(a.checkedAt).getTime() > STALE_MS));
+  // stats read before all-time submissions, or GeeksforGeeks difficulties, were added.
+  const outdated = (a: Account) => a.status === 'ok' && !!a.stats && a.platform !== 'github' && a.platform !== 'codeforces'
+    && ((a.stats as LeetCodeStats).submissions === undefined || (a.platform === 'gfg' && (a.stats as GfgStats).levels === undefined));
+  const stale = list.some(a => SITES[a.platform].stats && (outdated(a) || a.status === 'pending' || a.status === 'linked' || !a.checkedAt || now.getTime() - new Date(a.checkedAt).getTime() > STALE_MS));
   return {
     accounts,
     summary: {
@@ -560,8 +582,7 @@ export function profileView(doc: Pick<ICodingProfile, 'accounts' | 'refreshedAt'
         capped: list.some(a => a.platform === 'codeforces' && (a.stats as CodeforcesStats | null | undefined)?.capped) },
       activity,
       contestsAttended: contests.reduce((sum, c) => sum + c.contests, 0), contests,
-      distribution: { difficulty: difficulty.basic + difficulty.easy + difficulty.medium + difficulty.hard ? difficulty : null, difficultyFrom: [...difficultyFrom],
-        competitive: bySite(COMPETITIVE), practice: bySite(PRACTICE) },
+      distribution: { dsa: dsaTotal ? { ...levels, sites: dsaSites } : null, competitive: bySite(COMPETITIVE) },
       topics: topList(topics, 12), awards: awards.slice(0, 24),
     },
     stale, nextRefreshAt,

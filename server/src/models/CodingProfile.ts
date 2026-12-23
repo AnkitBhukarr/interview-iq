@@ -32,7 +32,8 @@ export type CodeforcesStats = {
 export type CodeChefStats = { rating: number | null; maxRating: number | null; stars: number | null; contests: number; solved: number | null; history: RatingPoint[]; submissions?: number | null; calendar?: Calendar };
 export type AtCoderStats = { rating: number | null; maxRating: number | null; colour: string | null; contests: number; solved: number | null; history: RatingPoint[]; submissions?: number | null; calendar?: Calendar };
 export type HackerRankStats = { badges: { name: string; stars: number; maxStars: number }[]; solved: number | null; submissions?: number | null; calendar?: Calendar };
-export type GfgStats = { solved: number; submissions?: number | null; score: number; monthlyScore: number; instituteRank: number | null; currentStreak: number; longestStreak: number; calendar?: Calendar };
+// levels: solved questions by difficulty (School counts as basic); null when it could not be read.
+export type GfgStats = { levels?: { basic: number; easy: number; medium: number; hard: number } | null; solved: number; submissions?: number | null; score: number; monthlyScore: number; instituteRank: number | null; currentStreak: number; longestStreak: number; calendar?: Calendar };
 export type GitHubStats = { publicRepos: number; followers: number; stars: number; topLanguages: { language: string; repos: number }[]; joined: string; calendar?: Calendar };
 // Code360: coding problems (levels Easy, Moderate, Hard and Ninja, harder still) plus MCQs; solved counts both.
 export type Code360Stats = { solved: number; submissions?: number | null; coding: number; mcq: number; easy: number; moderate: number; hard: number; ninja: number; currentStreak: number; longestStreak: number; level: string | null; calendar?: Calendar };

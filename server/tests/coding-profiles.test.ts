@@ -90,6 +90,11 @@ const fake = createServer(async (req, res) => {
   }
   if (path === '/gfgp/api/v1/user/problems/submissions/') {
     const { handle, requestType, year } = JSON.parse(body);
+    if (handle === 'asha_gfg' && requestType === '') {
+      const some = (n: number, from: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(from + i), { slug: 'x' }]));
+      json(200, { status: 'success', count: 120, result: { School: some(2, 0), Basic: some(8, 10), Easy: some(50, 100), Medium: some(45, 200), Hard: some(15, 300) } });
+      return;
+    }
     json(200, { status: 'success', result: handle === 'asha_gfg' && requestType === 'getYearwiseUserSubmissions' && year === dayOf(0).slice(0, 4) ? { [dayOf(0)]: 4 }
       : handle === 'asha_gfg' && year === String(Number(dayOf(0).slice(0, 4)) - 3) ? { [`${year}-03-01`]: 30, [`${year}-03-02`]: 20 } : {} });
     return;
@@ -225,10 +230,11 @@ describe('coding profile tracker', () => {
           { platform: 'codeforces', submissions: 5 }, { platform: 'hackerrank', submissions: 4 }] },
       calendarSites: ['leetcode', 'codeforces', 'codechef', 'atcoder', 'gfg', 'hackerrank', 'github', 'code360'],
       contestsAttended: 2 + 3 + 3 + 2,
-      // Code360's MCQs count as basic, Moderate as medium and Ninja as hard.
-      distribution: { difficulty: { basic: 5, easy: 70 + 10, medium: 65 + 12, hard: 15 + 6 + 2 }, difficultyFrom: ['leetcode', 'code360'],
-        competitive: [{ platform: 'codeforces', solved: 3 }, { platform: 'codechef', solved: 87 }, { platform: 'atcoder', solved: 64 }],
-        practice: [{ platform: 'gfg', solved: 120 }, { platform: 'code360', solved: 35 }, { platform: 'hackerrank', solved: 33 }] } });
+      // One set of DSA questions: LeetCode + GeeksforGeeks (School as basic) + Code360 (MCQs as basic, Moderate as medium, Ninja as hard).
+      // HackerRank gives no difficulty.
+      distribution: { dsa: { basic: 10 + 5, easy: 70 + 50 + 10, medium: 65 + 45 + 12, hard: 15 + 15 + 6 + 2, other: 33,
+        sites: [{ platform: 'leetcode', solved: 150 }, { platform: 'gfg', solved: 120 }, { platform: 'code360', solved: 35 }, { platform: 'hackerrank', solved: 33 }] },
+        competitive: [{ platform: 'codeforces', solved: 3 }, { platform: 'codechef', solved: 87 }, { platform: 'atcoder', solved: 64 }] } });
     expect(view.summary.contests.map((c: any) => [c.platform, c.rating, c.maxRating])).toEqual([['leetcode', 1612, 1612], ['codeforces', 1520, 1650], ['codechef', 1688, 1720], ['atcoder', 1004, 1004]]);
     expect(view.summary.topics.slice(0, 3)).toEqual([{ tag: 'Arrays', count: 90 }, { tag: 'Strings', count: 30 }, { tag: 'Dynamic Programming', count: 21 }]);
     expect(view.summary.awards).toEqual([{ platform: 'leetcode', name: '100 Days Badge' }, { platform: 'hackerrank', name: 'Problem Solving ★★★' }, { platform: 'hackerrank', name: 'Python ★★' }]);
@@ -249,7 +255,7 @@ describe('coding profile tracker', () => {
     await add(agent, 'leetcode', 'asha_codes');
     const view = (await add(agent, 'leetcode', 'leetcode.com/u/asha_alt')).body;
     expect(view.accounts.map((a: any) => a.handle)).toEqual(['asha_codes', 'asha_alt']);
-    expect(view.summary).toMatchObject({ problemsSolved: 160, distribution: { difficulty: { easy: 80, medium: 65, hard: 15 } } });
+    expect(view.summary).toMatchObject({ problemsSolved: 160, distribution: { dsa: { easy: 80, medium: 65, hard: 15, other: 0, sites: [{ platform: 'leetcode', solved: 160 }] } } });
     expect(view.summary.topics[0]).toEqual({ tag: 'Arrays', count: 94 });
     expect(view.summary.activeDays).toBe(3); // today and yesterday on one account, five days ago on the other
     await add(agent, 'leetcode', 'ASHA_CODES', 409).then(r => expect(r.body.error).toContain('already added'));

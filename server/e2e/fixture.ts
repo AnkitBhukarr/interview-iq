@@ -108,7 +108,12 @@ const fakeProfiles = createServer(async (req, res) => {
     return;
   }
   if (path === '/gfgp/api/v1/user/problems/submissions/') {
-    const { handle, year } = JSON.parse(body);
+    const { handle, requestType, year } = JSON.parse(body);
+    if (handle === 'asha_gfg' && requestType === '') {
+      const some = (n: number, from: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(from + i), { slug: 'x' }]));
+      json(200, { status: 'success', count: 143, result: { Basic: some(13, 0), Easy: some(60, 100), Medium: some(55, 200), Hard: some(15, 300) } });
+      return;
+    }
     json(200, { status: 'success', result: handle === 'asha_gfg' ? Object.fromEntries(busy(4, 5).map(d => [dateAgo(d), 1 + d % 3]).filter(([day]) => String(day).startsWith(year))) : {} });
     return;
   }

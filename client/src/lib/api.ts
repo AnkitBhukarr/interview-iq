@@ -217,7 +217,8 @@ export interface ProfileSummary {
   allTime: { submissions: number | null; sites: { platform: ProfilePlatform; submissions: number }[]; without: ProfilePlatform[]; capped: boolean };
   activity: { platform: ProfilePlatform; calendar: Record<string, number>; total: number; activeDays: number; streak: { current: number; longest: number } }[];
   contests: { accountId: string; platform: ProfilePlatform; handle: string; contests: number; rating: number | null; maxRating: number | null }[];
-  distribution: { difficulty: { basic?: number; easy: number; medium: number; hard: number } | null; difficultyFrom: ProfilePlatform[]; competitive: { platform: ProfilePlatform; solved: number }[]; practice: { platform: ProfilePlatform; solved: number }[] };
+  distribution: { dsa: { basic: number; easy: number; medium: number; hard: number; other: number; sites: { platform: ProfilePlatform; solved: number }[] } | null;
+    competitive: { platform: ProfilePlatform; solved: number }[] };
   topics: { tag: string; count: number }[]; awards: { platform: ProfilePlatform; name: string }[];
 }
 export interface CodingProfiles { sites: ProfileSite[]; accounts: ProfileAccount[]; summary: ProfileSummary | null; stale: boolean; nextRefreshAt: string | null; limits: { perSite: number; total: number } }

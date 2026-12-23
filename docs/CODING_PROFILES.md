@@ -41,8 +41,9 @@ Three columns on wide screens; two, then one, on smaller ones.
   combining every site with daily data (GitHub counts contributions, the others submissions),
   with a selector for one site at a time and total, active days, longest and current streak; a contest-rating chart
   per account; topic analysis (LeetCode topics and Codeforces tags, merged under common names); badges.
-- **Right:** question distribution (by difficulty from LeetCode and Code360, with Code360 MCQs as Basic, Moderate as
-  Medium and Ninja as Hard; competitive sites; practice sites), contest ratings
+- **Right:** question distribution: one chart of DSA questions by difficulty from LeetCode, GeeksforGeeks and Code360
+  (GeeksforGeeks School and Code360 MCQs as Basic, Moderate as Medium, Ninja as Hard; HackerRank gives no difficulty and
+  shows as "No level"), and competitive programming by site. Together they add up to questions solved. Then contest ratings
   (current and highest) and details only one site has (GitHub languages, GeeksforGeeks score).
 
 Days are counted in UTC, as the sites report them.
@@ -60,9 +61,9 @@ Days are counted in UTC, as the sites report them.
 ## Behaviour
 
 - Adding an account reads it straight away (link-only sites are stored as links; Code360 accounts saved as links
-  before December 2026 are read at the next visit). Stats older than 12 hours are read
-  again in the background when the page opens. **Refresh** reads every account again, at most once every 10 minutes
-  and 40 times a day; additions and removals are limited to 60 a day.
+  before December 2026 are read at the next visit). There is no refresh button: numbers older than
+  an hour are read again when the page opens (`POST /refresh`, at most once every 10 minutes and 40 times a day). If that
+  is refused because the accounts were just read, the page loads the newest numbers instead. Additions and removals are limited to 60 a day.
 - Accounts on different sites are read at once; accounts on the same site one after another, a second apart for
   Codeforces and AtCoder. AtCoder Problems is asked for at most 1,500 submissions of the last year, a second apart.
 - A username a site does not know is marked as not found and its numbers are dropped.
