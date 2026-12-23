@@ -195,3 +195,14 @@ export type FeatureName = 'video_review' | 'avatar';
 export function sendFeatureEvent(feature: FeatureName, kind: 'enabled' | 'disabled' | 'rating', rating?: number) {
   return api('/account/feature-events', { method: 'POST', body: JSON.stringify({ feature, kind, ...(rating ? { rating } : {}) }) }).catch(() => {});
 }
+// Coding profile tracker: public stats from LeetCode, Codeforces and GitHub for the usernames a person adds.
+export type ProfilePlatform = 'leetcode' | 'codeforces' | 'github';
+export interface LeetCodeStats { solved: { all: number; easy: number; medium: number; hard: number }; totals: { easy: number; medium: number; hard: number } | null; ranking: number | null; contest: { rating: number; attended: number; topPercentage: number | null } | null }
+export interface CodeforcesStats { rating: number | null; maxRating: number | null; rank: string | null; maxRank: string | null; contests: number; solved: number; topTags: { tag: string; count: number }[]; submissionsRead: number; capped: boolean }
+export interface GitHubStats { publicRepos: number; followers: number; stars: number; topLanguages: { language: string; repos: number }[]; joined: string }
+export interface ProfileEntry<S> { handle: string; status: 'ok' | 'not_found' | 'unavailable' | 'pending'; url: string; stats: S | null; fetchedAt: string | null; checkedAt: string | null }
+export interface CodingProfiles {
+  platforms: { leetcode: ProfileEntry<LeetCodeStats> | null; codeforces: ProfileEntry<CodeforcesStats> | null; github: ProfileEntry<GitHubStats> | null };
+  summary: { problemsSolved: number | null; solvedOn: ProfilePlatform[]; activeDays: number; streak: { current: number; longest: number }; calendar: Record<string, number>; calendarStart: string } | null;
+  stale: boolean; nextRefreshAt: string | null;
+}

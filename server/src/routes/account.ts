@@ -14,6 +14,7 @@ import { SkillState, StudyPlan } from '../models/Learning.js';
 import { CodeRun } from '../models/CodeRun.js';
 import { Project } from '../models/Project.js';
 import { DesignSession } from '../models/DesignSession.js';
+import { CodingProfile } from '../models/CodingProfile.js';
 import { Membership, Organization } from '../models/Organization.js';
 import { FeatureEvent, FEATURES } from '../models/FeatureEvent.js';
 import { Credit, CouponRedemption, Invoice, Payment, Referral, ReferralCode, Subscription } from '../models/Billing.js';
@@ -143,9 +144,10 @@ router.get('/export', async (req, res, next) => {
       if (res.destroyed) return;
       await write((first ? '' : ',') + JSON.stringify(session)); first = false;
     }
+    await write('],"codingProfiles":' + JSON.stringify(await CodingProfile.findOne({ userId }).lean()));
     const memberships = await Membership.find({ userId }).lean();
     const orgNames = new Map((await Organization.find({ _id: { $in: memberships.map(m => m.orgId) } }).select('name').lean()).map(o => [String(o._id), o.name]));
-    await write('],"organisations":' + JSON.stringify(memberships.map(m => ({ ...m, organisation: orgNames.get(String(m.orgId)) }))));
+    await write(',"organisations":' + JSON.stringify(memberships.map(m => ({ ...m, organisation: orgNames.get(String(m.orgId)) }))));
     await write(',"usage":['); first = true;
     for await (const usage of AIUsage.find({ userId }).lean().cursor()) {
       if (res.destroyed) return;

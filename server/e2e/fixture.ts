@@ -52,6 +52,39 @@ const fakeRunner = createServer(async (req, res) => {
 await new Promise<void>(resolve => fakeRunner.listen(0, '127.0.0.1', resolve));
 process.env.RUNNER_URL = `http://127.0.0.1:${(fakeRunner.address() as AddressInfo).port}`;
 process.env.RUNNER_AUTH = 'none';
+// Test-only stand-ins for LeetCode, Codeforces and GitHub (coding profile tracker): one known user on each site.
+const fakeProfiles = createServer(async (req, res) => {
+  let body = ''; for await (const chunk of req) body += chunk;
+  const url = new URL(req.url!, 'http://profiles');
+  const json = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); };
+  const daysAgo = (n: number) => Math.floor((Date.now() - n * 86_400_000) / 86_400_000) * 86_400;
+  if (url.pathname === '/graphql') {
+    if (JSON.parse(body).variables.username !== 'asha_codes') { json(200, { errors: [{ message: 'That user does not exist.' }], data: { matchedUser: null } }); return; }
+    const calendar: Record<number, number> = {};
+    for (let d = 0; d < 300; d += [1, 1, 2, 3, 5][d % 5]) calendar[daysAgo(d)] = 1 + (d * 7) % 11;
+    json(200, { data: { matchedUser: { profile: { ranking: 120345 }, submissionCalendar: JSON.stringify(calendar),
+      submitStatsGlobal: { acSubmissionNum: [{ difficulty: 'All', count: 212 }, { difficulty: 'Easy', count: 98 }, { difficulty: 'Medium', count: 92 }, { difficulty: 'Hard', count: 22 }] } },
+      userContestRanking: { rating: 1688.2, attendedContestsCount: 14, topPercentage: 18.4 },
+      allQuestionsCount: [{ difficulty: 'All', count: 3400 }, { difficulty: 'Easy', count: 850 }, { difficulty: 'Medium', count: 1780 }, { difficulty: 'Hard', count: 770 }] } });
+    return;
+  }
+  if (url.pathname.startsWith('/cf/')) {
+    if (url.searchParams.get('handle') !== 'asha.cf') { json(400, { status: 'FAILED', comment: 'handle: User not found' }); return; }
+    if (url.pathname === '/cf/user.rating') { json(200, { status: 'OK', result: [{ newRating: 1210 }, { newRating: 1405 }, { newRating: 1532 }] }); return; }
+    const now = Math.floor(Date.now() / 1000);
+    json(200, { status: 'OK', result: [['greedy', 'math'], ['dp'], ['graphs', 'dfs and similar'], ['greedy'], ['binary search']].map((tags, i) =>
+      ({ creationTimeSeconds: now - i * 2 * 86_400, verdict: 'OK', problem: { contestId: 1900 + i, index: 'B', tags } })) });
+    return;
+  }
+  if (url.pathname === '/gh/users/asha-dev') { json(200, { public_repos: 14, followers: 9, created_at: '2021-03-04T10:00:00Z' }); return; }
+  if (url.pathname === '/gh/users/asha-dev/repos') { json(200, [{ language: 'TypeScript', stargazers_count: 6 }, { language: 'TypeScript', stargazers_count: 1 }, { language: 'Python', stargazers_count: 2 }]); return; }
+  json(404, { message: 'Not Found' });
+});
+await new Promise<void>(resolve => fakeProfiles.listen(0, '127.0.0.1', resolve));
+{
+  const base = `http://127.0.0.1:${(fakeProfiles.address() as AddressInfo).port}`;
+  Object.assign(process.env, { LEETCODE_GRAPHQL_URL: `${base}/graphql`, CODEFORCES_API_URL: `${base}/cf`, GITHUB_API_URL: `${base}/gh` });
+}
 const { app } = await import('../src/app.js');
 const mongo = await MongoMemoryServer.create();
 await mongoose.connect(mongo.getUri());
@@ -187,6 +220,7 @@ const close = async () => {
   server.close();
   gateway.close();
   fakeRunner.close();
+  fakeProfiles.close();
   await stopWorker?.();
   await mongoose.disconnect();
   await mongo.stop();

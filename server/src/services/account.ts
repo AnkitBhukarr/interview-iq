@@ -12,6 +12,7 @@ import { SkillState, StudyPlan } from '../models/Learning.js';
 import { CodeRun } from '../models/CodeRun.js';
 import { Project } from '../models/Project.js';
 import { DesignSession } from '../models/DesignSession.js';
+import { CodingProfile } from '../models/CodingProfile.js';
 import { removeUserFromOrgs } from '../orgs/service.js';
 import { QuotaBucket } from './quotas.js';
 import { replicateDeletionReceipt } from './deletionLedger.js';
@@ -61,6 +62,7 @@ export async function processAccountDeletions(now = new Date()) {
     await CodeRun.deleteMany({ userId });
     await Project.deleteMany({ userId });
     await DesignSession.deleteMany({ userId });
+    await CodingProfile.deleteMany({ userId });
     await removeUserFromOrgs(userId, (await User.findById(userId).select('email').lean())?.email);
     await AIUsage.deleteMany({ userId });
     await FeatureEvent.deleteMany({ userId });

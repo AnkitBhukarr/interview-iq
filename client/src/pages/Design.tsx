@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ChevronRight, Code2, Network, PencilRuler } from 'lucide-react';
+import { Activity, CheckCircle2, ChevronRight, Code2, Network, PencilRuler } from 'lucide-react';
 import { api, type DesignPromptSummary } from '../lib/api';
 import { LoadingScreen } from '../components/Layout';
 
 // The coding lab and the system-design board share one place in the navigation.
-export function LabTabs({ current }: { current: 'coding' | 'design' }) {
+export function LabTabs({ current }: { current: 'coding' | 'design' | 'profiles' }) {
   return <nav className="lab-tabs" aria-label="Practice labs">
     <Link to="/coding" className={current === 'coding' ? 'active' : ''} aria-current={current === 'coding' ? 'page' : undefined}><Code2 size={15}/> Coding</Link>
     <Link to="/design" className={current === 'design' ? 'active' : ''} aria-current={current === 'design' ? 'page' : undefined}><Network size={15}/> System design</Link>
+    <Link to="/profiles" className={current === 'profiles' ? 'active' : ''} aria-current={current === 'profiles' ? 'page' : undefined}><Activity size={15}/> Profiles</Link>
   </nav>;
 }
 

@@ -57,7 +57,7 @@ export async function reconcileDeletions(db: Db, receipts: DeletionReceipt[]) {
   for await (const receipt of db.collection('accountdeletions').find()) {
     const userId = receipt.userId;
     if (!(userId instanceof ObjectId)) throw new Error('Invalid local deletion receipt');
-    for (const name of ['interviews', 'documents', 'skill_states', 'study_plans', 'code_runs', 'projects', 'design_sessions', 'aiusages', 'authsessions', 'accounttokens']) await db.collection(name).deleteMany({ userId });
+    for (const name of ['interviews', 'documents', 'skill_states', 'study_plans', 'code_runs', 'projects', 'design_sessions', 'coding_profiles', 'aiusages', 'authsessions', 'accounttokens']) await db.collection(name).deleteMany({ userId });
     await db.collection('feature_events').deleteMany({ userId });
     for (const name of ['checkout_intents', 'credits', 'coupon_redemptions', 'referral_codes']) await db.collection(name).deleteMany({ userId });
     await db.collection('referrals').deleteMany({ $or: [{ referrerId: userId }, { refereeId: userId }] });

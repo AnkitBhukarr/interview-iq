@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, BrainCircuit, CalendarDays, ChevronRight, CircleCheck, Clock3, Flame, GraduationCap, Play, Sparkles, Target, TrendingUp, Zap } from 'lucide-react';
-import { api, timeZone, type LearningOverview, type Overview } from '../lib/api';
+import { Activity, ArrowRight, ArrowUpRight, BrainCircuit, CalendarDays, ChevronRight, CircleCheck, Clock3, Flame, GraduationCap, Play, Sparkles, Target, TrendingUp, Zap } from 'lucide-react';
+import { api, timeZone, type CodingProfiles, type LearningOverview, type Overview } from '../lib/api';
 import { useAuth } from '../components/AuthProvider';
 import { LoadingScreen } from '../components/Layout';
 import { WhatsNew } from '../components/WhatsNew';
@@ -29,6 +29,7 @@ export function Dashboard() {
       <Metric icon={<CircleCheck size={20}/>} hue="mint" label="Completed" value={data.completed.toString()} note="Finished sessions"/>
       <Metric icon={<TrendingUp size={20}/>} hue="blue" label="Average AI score" value={data.averageScore===null?'—':`${data.averageScore}%`} note={data.averageScore===null?'Available with AI feedback':'From scored sessions'}/>
     </div>}
+    <ProfilesCard/>
     <div className="section-title space-top"><div><h3>Choose your practice</h3><p>Pick a track and start a focused session</p></div></div>
     <div className="track-grid">{tracks.map(t=><Link to={`/interview/new?type=${encodeURIComponent(t.type)}&topic=${encodeURIComponent(t.topic)}`} key={t.title} className="track-card"><span className={`track-icon ${t.hue}`}>{t.icon}</span><h4>{t.title}</h4><p>{t.desc}</p><span className="track-link">Start session <ChevronRight size={16}/></span></Link>)}</div>
     <div className="section-title space-top"><div><h3>Recent interviews</h3><p>Your latest practice sessions</p></div><Link to="/history" className="text-link">View all <ArrowRight size={16}/></Link></div>
@@ -41,6 +42,16 @@ function TodayDrill(){
   useEffect(()=>{api<LearningOverview>('/learning/overview',{headers:{'x-time-zone':timeZone()}}).then(setData).catch(()=>{});},[]);
   if(!data?.aiAvailable||!data.drill)return null;
   return <section className="card today-card" aria-label="Today's practice"><div><span className="eyebrow"><GraduationCap size={14}/> TODAY'S PRACTICE</span><h3>{data.drill.skillLabel}</h3><p>{data.drill.reason}</p>{data.streak.days>0&&<p className="today-streak"><Flame size={14}/> {data.streak.days}-day practice streak{data.streak.practisedToday?'':' — practise today to keep it'}</p>}</div><Link to="/learn" className="button primary">Go to today's drill <ArrowRight size={16}/></Link></section>;
+}
+// Coding profiles (LeetCode, Codeforces, GitHub) at a glance; the Profiles lab has the details.
+function ProfilesCard(){
+  const [data,setData]=useState<CodingProfiles|null>(null);
+  useEffect(()=>{api<CodingProfiles>('/coding-profiles').then(setData).catch(()=>{});},[]);
+  if(!data)return null;
+  const s=data.summary, lc=data.platforms.leetcode?.stats, cf=data.platforms.codeforces?.stats, gh=data.platforms.github?.stats;
+  const parts=s?[s.streak.current?`${s.streak.current}-day streak`:null,lc?.contest?`LeetCode rating ${lc.contest.rating}`:null,cf?.rating?`Codeforces ${cf.rating}${cf.rank?` (${cf.rank})`:''}`:null,gh?`${gh.publicRepos} GitHub repositories`:null].filter(Boolean):[];
+  const title=!s?'Track LeetCode, Codeforces and GitHub here':s.problemsSolved!==null?`${s.problemsSolved.toLocaleString('en-IN')} problems solved`:gh?`${gh.publicRepos} GitHub repositories`:'Coding profiles linked';
+  return <section className="card today-card profiles-summary" aria-label="Coding profiles"><div><span className="eyebrow"><Activity size={14}/> CODING PROFILES</span><h3>{title}</h3><p>{s?(parts.join(' · ')||'Open your profiles for details.'):'Add your usernames to see problems solved, contest ratings and your streak next to your interview practice.'}</p></div><Link to="/profiles" className="button secondary">{s?'Open profiles':'Add usernames'} <ArrowRight size={16}/></Link></section>;
 }
 function PlusIcon(){return <Play size={15} fill="currentColor"/>}
 function Metric({icon,hue,label,value,note}:{icon:React.ReactNode;hue:string;label:string;value:string;note:string}){return <div className="metric card"><div className={`metric-icon ${hue}`}>{icon}</div><span className="metric-label">{label}</span><div className="metric-value">{value}</div><span className="metric-note">{note}</span></div>}

@@ -19,6 +19,7 @@ import designRoutes from './routes/design.js';
 import orgRoutes from './routes/orgs.js';
 import billingRoutes, { webhooks as billingWebhooks } from './routes/billing.js';
 import passportRoutes, { didRoute } from './routes/passport.js';
+import codingProfileRoutes from './routes/codingProfiles.js';
 import { EntitlementError } from './billing/entitlements.js';
 import { QuotaError } from './services/quotas.js';
 import { interviewMode } from './services/ai.js';
@@ -75,6 +76,7 @@ app.use('/api/design', designRoutes);
 app.use('/api/orgs', orgRoutes);
 app.use('/api/billing', billingRoutes);
 app.use('/api/passport', passportRoutes);
+app.use('/api/coding-profiles', codingProfileRoutes);
 // The skill passport issuer's DID document (did:web).
 app.get('/.well-known/did.json', didRoute);
 if (process.env.SERVE_CLIENT === 'true') {
