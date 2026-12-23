@@ -71,6 +71,7 @@ const fakeProfiles = createServer(async (req, res) => {
     const calendar: Record<number, number> = {};
     for (const d of busy(1, 3)) calendar[daysAgo(d)] = 1 + (d * 7) % 9;
     json(200, { data: { matchedUser: { profile: { ranking: 120345 }, submissionCalendar: JSON.stringify(calendar), badges: [{ displayName: '100 Days Badge 2026' }, { displayName: '50 Days Badge 2026' }],
+      submitStats: { totalSubmissionNum: [{ difficulty: 'All', submissions: 1431 }] },
       submitStatsGlobal: { acSubmissionNum: [{ difficulty: 'All', count: 212 }, { difficulty: 'Easy', count: 98 }, { difficulty: 'Medium', count: 92 }, { difficulty: 'Hard', count: 22 }] },
       tagProblemCounts: { fundamental: [{ tagName: 'Array', problemsSolved: 120 }, { tagName: 'String', problemsSolved: 54 }, { tagName: 'Sorting', problemsSolved: 31 }],
         intermediate: [{ tagName: 'Hash Table', problemsSolved: 48 }, { tagName: 'Dynamic Programming', problemsSolved: 33 }, { tagName: 'Binary Search', problemsSolved: 21 }, { tagName: 'Tree', problemsSolved: 19 }],
@@ -98,11 +99,12 @@ const fakeProfiles = createServer(async (req, res) => {
   if (path === '/ac/users/asha_ac/history/json') { json(200, contests(5, 380, 70).map((c, i) => ({ IsRated: true, NewRating: c.rating, ContestName: `AtCoder Beginner Contest ${400 + i}`, EndTime: new Date(c.when * 1000).toISOString(), Place: 3000 - i * 200 }))); return; }
   if (path.startsWith('/ac/users/') && path.endsWith('/history/json')) { json(200, []); return; }
   if (path.startsWith('/ac/users/')) { res.writeHead(404); res.end(); return; }
+  if (path === '/kenkoooo/v3/user/submission_count') { json(200, { count: 90 }); return; }
   if (path === '/kenkoooo/v3/user/ac_rank') { if (url.searchParams.get('user') === 'asha_ac') json(200, { count: 38, rank: 40000 }); else json(404, {}); return; }
   if (path === '/kenkoooo/v3/user/submissions') { json(200, url.searchParams.get('user') === 'asha_ac' ? busy(3, 14).map(d => ({ epoch_second: daysAgo(d) + 3600 })) : []); return; }
   if (path === '/gfg/api-get/user-profile-info/') {
     if (url.searchParams.get('handle') !== 'asha_gfg') { json(400, { message: 'User not found!' }); return; }
-    json(200, { data: { total_problems_solved: 143, score: 512, monthly_score: 40, institute_rank: 12, pod_solved_current_streak: 3, pod_solved_longest_streak: 21 } });
+    json(200, { data: { created_date: `${new Date().getUTCFullYear() - 1}-01-05 10:00:00`, total_problems_solved: 143, score: 512, monthly_score: 40, institute_rank: 12, pod_solved_current_streak: 3, pod_solved_longest_streak: 21 } });
     return;
   }
   if (path === '/gfgp/api/v1/user/problems/submissions/') {
@@ -130,7 +132,7 @@ const fakeProfiles = createServer(async (req, res) => {
   }
   if (path === '/c360/streaks/fetch_curr_and_long_streak') { json(200, { data: { current_streak: 0, longest_streak: 15 } }); return; }
   if (path === '/c360/profile/contributions') {
-    json(200, { data: { contribution_map: Object.fromEntries(busy(7, 9).map(d => [dateAgo(d), { total: 1 + d % 3 }])), type_count_map: { 0: 30, 1: 4, 2: 8 } } });
+    json(200, { data: { contribution_map: Object.fromEntries(busy(7, 9).map(d => [dateAgo(d), { total: 1 + d % 3 }])), type_count_map: { 0: 30, 1: 4, 2: 8 }, total_submission_count: 42 } });
     return;
   }
   json(404, { message: 'Not Found' });

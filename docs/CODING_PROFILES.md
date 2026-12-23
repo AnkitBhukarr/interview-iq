@@ -36,8 +36,9 @@ Three columns on wide screens; two, then one, on smaller ones.
 
 - **Left:** the accounts, grouped (problem solving, development, machine learning), each with a status icon and a
   link to the profile; **Add platform** opens **Manage platforms**.
-- **Middle:** questions solved, active days and contests attended; an **activity heatmap** for the last 12 months,
-  one block per month, all twelve in view (the squares scale with the card; phones scroll, newest months first), combining every site with daily data (GitHub counts contributions, the others submissions),
+- **Middle:** questions solved, total submissions, active days and contests attended; an **activity heatmap** for the last 12 months,
+  one block per month, all twelve in view (the squares scale with the card; phones scroll, newest months first),
+  combining every site with daily data (GitHub counts contributions, the others submissions),
   with a selector for one site at a time and total, active days, longest and current streak; a contest-rating chart
   per account; topic analysis (LeetCode topics and Codeforces tags, merged under common names); badges.
 - **Right:** question distribution (by difficulty from LeetCode and Code360, with Code360 MCQs as Basic, Moderate as
@@ -45,6 +46,16 @@ Three columns on wide screens; two, then one, on smaller ones.
   (current and highest) and details only one site has (GitHub languages, GeeksforGeeks score).
 
 Days are counted in UTC, as the sites report them.
+
+**Submissions** are attempts, accepted or not, so there are more of them than questions solved. Two numbers are shown:
+
+- **Total submissions** is every submission since each account was made: LeetCode `totalSubmissionNum`, Codeforces
+  `user.status`, AtCoder Problems `submission_count`, HackerRank's submission history, Code360
+  `total_submission_count`, and GeeksforGeeks added up year by year from the account's `created_date`. CodeChef's page
+  lists only recent days, so it is left out and the card says so. A site whose total could not be read is left out
+  the same way rather than counted low.
+- **Submissions in the last year**, above the heatmap, covers the same 12 months as the active days. GitHub
+  contributions colour the squares and count as active days, but are not submissions: their number is under the heatmap.
 
 ## Behaviour
 

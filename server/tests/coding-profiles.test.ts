@@ -32,6 +32,7 @@ const fake = createServer(async (req, res) => {
     const alt = username === 'asha_alt';
     json(200, { data: {
       matchedUser: { profile: { ranking: 120345 }, badges: alt ? [] : [{ displayName: '100 Days Badge' }],
+        submitStats: { totalSubmissionNum: [{ difficulty: 'All', submissions: alt ? 15 : 260 }, { difficulty: 'Easy', submissions: 90 }] },
         submitStatsGlobal: { acSubmissionNum: alt ? [{ difficulty: 'All', count: 10 }, { difficulty: 'Easy', count: 10 }, { difficulty: 'Medium', count: 0 }, { difficulty: 'Hard', count: 0 }]
           : [{ difficulty: 'All', count: 150 }, { difficulty: 'Easy', count: 70 }, { difficulty: 'Medium', count: 65 }, { difficulty: 'Hard', count: 15 }] },
         tagProblemCounts: { fundamental: [{ tagName: 'Array', problemsSolved: alt ? 4 : 90 }, { tagName: 'String', problemsSolved: alt ? 0 : 30 }], intermediate: [{ tagName: 'Dynamic Programming', problemsSolved: alt ? 0 : 20 }], advanced: [] },
@@ -80,15 +81,17 @@ const fake = createServer(async (req, res) => {
     json(200, url.searchParams.get('user') === 'asha_ac' ? [{ epoch_second: Math.floor(Date.now() / 1000) - 86400, problem_id: 'abc300_a', result: 'AC' }] : []);
     return;
   }
+  if (path === '/kenkoooo/v3/user/submission_count') { json(200, { count: url.searchParams.get('user') === 'asha_ac' ? 140 : 0 }); return; }
   if (path === '/kenkoooo/v3/user/ac_rank') { if (url.searchParams.get('user') === 'asha_ac') json(200, { count: 64, rank: 9000 }); else json(404, { error: 'not found' }); return; }
   if (path === '/gfg/api-get/user-profile-info/') {
     if (url.searchParams.get('handle') !== 'asha_gfg') { json(400, { message: 'User not found!' }); return; }
-    json(200, { message: 'data retrieved successfully', data: { total_problems_solved: 120, score: 410, monthly_score: 22, institute_rank: '', pod_solved_current_streak: 4, pod_solved_longest_streak: 31 } });
+    json(200, { message: 'data retrieved successfully', data: { created_date: `${Number(dayOf(0).slice(0, 4)) - 3}-02-11 09:00:00`, total_problems_solved: 120, score: 410, monthly_score: 22, institute_rank: '', pod_solved_current_streak: 4, pod_solved_longest_streak: 31 } });
     return;
   }
   if (path === '/gfgp/api/v1/user/problems/submissions/') {
     const { handle, requestType, year } = JSON.parse(body);
-    json(200, { status: 'success', result: handle === 'asha_gfg' && requestType === 'getYearwiseUserSubmissions' && year === dayOf(0).slice(0, 4) ? { [dayOf(0)]: 4 } : {} });
+    json(200, { status: 'success', result: handle === 'asha_gfg' && requestType === 'getYearwiseUserSubmissions' && year === dayOf(0).slice(0, 4) ? { [dayOf(0)]: 4 }
+      : handle === 'asha_gfg' && year === String(Number(dayOf(0).slice(0, 4)) - 3) ? { [`${year}-03-01`]: 30, [`${year}-03-02`]: 20 } : {} });
     return;
   }
   if (path === '/hr/rest/hackers/asha_hr/submission_histories') { json(200, { [dayOf(0)]: 1, '2015-01-19': 3 }); return; }
@@ -113,7 +116,7 @@ const fake = createServer(async (req, res) => {
     return;
   }
   if (path === '/c360/streaks/fetch_curr_and_long_streak') { json(200, { data: { current_streak: 1, longest_streak: 9 } }); return; }
-  if (path === '/c360/profile/contributions') { json(200, { data: { contribution_map: { [dayOf(0)]: { total: 2, easy: 2 }, [dayOf(400)]: { total: 5 } }, type_count_map: { 0: 30, 1: 2, 2: 3 } } }); return; }
+  if (path === '/c360/profile/contributions') { json(200, { data: { contribution_map: { [dayOf(0)]: { total: 2, easy: 2 }, [dayOf(400)]: { total: 5 } }, type_count_map: { 0: 30, 1: 2, 2: 3 }, total_submission_count: 36 } }); return; }
   if (path === '/gh/users/asha-dev') { json(200, { public_repos: 12, followers: 8, created_at: '2021-03-04T10:00:00Z' }); return; }
   if (path === '/gh/users/asha-dev/repos') {
     json(200, [{ fork: false, language: 'TypeScript', stargazers_count: 5 }, { fork: false, language: 'TypeScript', stargazers_count: 2 },
@@ -213,7 +216,13 @@ describe('coding profile tracker', () => {
     expect(by('code360')).toMatchObject({ status: 'ok', solved: 35, stats: { coding: 30, mcq: 5, easy: 10, moderate: 12, hard: 6, ninja: 2, currentStreak: 1, longestStreak: 9, level: 'Expert' } });
     expect(JSON.stringify(by('code360'))).not.toMatch(/Asha Rao|Example College|a\.png/); // only counts are kept
     // Activity: LeetCode, Codeforces, CodeChef, AtCoder, GeeksforGeeks, HackerRank and GitHub in one calendar.
-    expect(view.summary).toMatchObject({ problemsSolved: 150 + 3 + 87 + 64 + 120 + 33 + 35, activeDays: 4, streak: { current: 4, longest: 4 }, submissions: 22,
+    expect(view.summary).toMatchObject({ problemsSolved: 150 + 3 + 87 + 64 + 120 + 33 + 35, activeDays: 4, streak: { current: 4, longest: 4 },
+      // The last year without GitHub, whose 3 contributions are counted apart.
+      submissions: 19, contributions: 3,
+      // Everything since the accounts were made. CodeChef lists recent days only, so it is left out and named.
+      allTime: { submissions: 260 + 140 + 54 + 36 + 5 + 4, capped: false, without: ['codechef'],
+        sites: [{ platform: 'leetcode', submissions: 260 }, { platform: 'atcoder', submissions: 140 }, { platform: 'gfg', submissions: 54 }, { platform: 'code360', submissions: 36 },
+          { platform: 'codeforces', submissions: 5 }, { platform: 'hackerrank', submissions: 4 }] },
       calendarSites: ['leetcode', 'codeforces', 'codechef', 'atcoder', 'gfg', 'hackerrank', 'github', 'code360'],
       contestsAttended: 2 + 3 + 3 + 2,
       // Code360's MCQs count as basic, Moderate as medium and Ninja as hard.
@@ -287,7 +296,11 @@ describe('coding profile tracker', () => {
     await CodingProfile.updateOne({ _id: doc!._id }, { $push: { accounts: { platform: 'code360', handle: 'aaaaaaaa-1111-2222-3333-444444444444', status: 'linked', stats: null, addedAt: new Date(), checkedAt: new Date() } } });
     expect((await agent.get('/api/coding-profiles').expect(200)).body.stale).toBe(true);
     const read = (await agent.post('/api/coding-profiles/refresh').expect(200)).body;
-    expect(read.accounts.find((a: any) => a.platform === 'code360')).toMatchObject({ status: 'ok', solved: 35 });
+    expect(read.accounts.find((a: any) => a.platform === 'code360')).toMatchObject({ status: 'ok', solved: 35, submissions: 36 });
+    expect(read.stale).toBe(false);
+    // Stats read before all-time submissions were added are read again.
+    await CodingProfile.updateOne({ _id: doc!._id, 'accounts.platform': 'code360' }, { $unset: { 'accounts.$.stats.submissions': 1 } });
+    expect((await agent.get('/api/coding-profiles').expect(200)).body.stale).toBe(true);
   });
 
   it('keeps each person\'s profiles private, includes them in the export and needs sign-in', async () => {

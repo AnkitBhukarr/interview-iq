@@ -60,13 +60,16 @@ test('a learner adds accounts on many coding sites and sees them together', asyn
 
   // One calendar for every site, or one site at a time.
   const activity = page.getByRole('region', { name: 'Activity in the last year' });
-  await expect(activity).toContainText('From GitHub, LeetCode, Codeforces, CodeChef, AtCoder, GeeksforGeeks, HackerRank, Code360 (GitHub counts contributions)');
+  await expect(activity).toContainText(/From GitHub \([\d,]+ contributions, not submissions\), LeetCode, Codeforces, CodeChef, AtCoder, GeeksforGeeks, HackerRank, Code360/);
+  // GitHub contributions colour the squares but are not in the number of submissions.
+  await expect(activity).toContainText(/Submissions in the last year [\d,]+/);
+  await expect(page.locator('.cp-metrics')).toContainText(/Total submissions[\d,]+All time: .*LeetCode 1,431.*AtCoder 90.*Code360 42.*CodeChef not included/);
   expect(await activity.locator('.hm.l1, .hm.l2, .hm.l3, .hm.l4').count()).toBeGreaterThan(150);
   expect(await activity.locator('.hm-month').count()).toBe(12);
   expect(await page.locator('.heatmap-scroll').evaluate(el => el.scrollLeft + el.clientWidth >= el.scrollWidth - 1)).toBe(true);
   const all = await activity.locator('.heatmap-facts').innerText();
   await activity.getByRole('combobox', { name: 'Show activity from' }).selectOption({ label: 'GitHub' });
-  await expect(activity).toContainText('Contributions');
+  await expect(activity).toContainText('Contributions in the last year');
   await expect(activity).toContainText('From GitHub');
   expect(await activity.locator('.heatmap-facts').innerText()).not.toBe(all);
 

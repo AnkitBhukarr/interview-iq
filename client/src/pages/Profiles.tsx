@@ -71,6 +71,9 @@ export function ProfilesPage() {
       <div className="cp-main">
         {s && <div className="cp-metrics">
           <Figure label="Questions solved" value={s.problemsSolved === null ? '—' : number(s.problemsSolved)} note={s.solvedOn.length ? s.solvedOn.map(label).join(' · ') : 'Add a problem-solving site'}/>
+          <Figure label="Total submissions" value={s.allTime.submissions === null ? '—' : `${number(s.allTime.submissions)}${s.allTime.capped ? '+' : ''}`}
+            note={[s.allTime.sites.length ? `All time: ${s.allTime.sites.map(x => `${label(x.platform)} ${number(x.submissions)}`).join(' · ')}` : 'No submissions to count yet',
+              s.allTime.without.length ? `${s.allTime.without.map(label).join(' and ')} not included: total not available` : ''].filter(Boolean).join('. ')}/>
           <Figure label="Active days" value={number(s.activeDays)} note={s.calendarSites.length ? `In the last year, across ${s.calendarSites.length} ${s.calendarSites.length === 1 ? 'site' : 'sites'}` : 'No daily activity yet'}/>
           <Figure label="Contests attended" value={number(s.contestsAttended)} note={s.contests.length ? s.contests.map(c => `${label(c.platform)} ${c.contests}`).join(' · ') : 'No rated contests yet'}/>
         </div>}
@@ -89,7 +92,7 @@ export function ProfilesPage() {
       </div>
     </div>}
     <p className="profile-footnote">Numbers come from each site's public profile and are refreshed about twice a day. Codeforces and GitHub have official APIs; LeetCode,
-      CodeChef, AtCoder, GeeksforGeeks and HackerRank are read the way their own websites load them, so a site may stop updating if it changes. Link-only sites have no public
+      CodeChef, AtCoder, GeeksforGeeks, Code360 and HackerRank are read the way their own websites load them, so a site may stop updating if it changes. Link-only sites have no public
       stats. Only your usernames are sent to these sites.</p>
     {managing && <ManageDialog data={data} onChange={setData} onClose={() => setManaging(false)}/>}
   </div>;
@@ -146,14 +149,17 @@ function Heatmap({ summary, label }: { summary: NonNullable<CodingProfiles['summ
   const [site, setSite] = useState<'all' | ProfilePlatform>('all');
   const scroller = useRef<HTMLDivElement>(null);
   const one = site === 'all' ? null : summary.activity.find(a => a.platform === site) ?? null;
-  const chosen = one ?? { calendar: summary.calendar, total: summary.submissions, streak: summary.streak, activeDays: summary.activeDays };
+  const github = summary.calendarSites.includes('github');
+  // GitHub counts contributions, so they colour the squares but stay out of the number of submissions.
+  const contributionsOnly = site === 'github' || (site === 'all' && github && summary.calendarSites.length === 1);
+  const chosen = one ?? { calendar: summary.calendar, total: contributionsOnly ? summary.contributions : summary.submissions, streak: summary.streak, activeDays: summary.activeDays };
   const blocks = useMemo(() => months(new Date().toISOString().slice(0, 10)), []);
   useEffect(() => { const el = scroller.current; if (el) el.scrollLeft = el.scrollWidth; }, [blocks]);
-  const what = site === 'github' ? 'contributions' : site === 'all' && summary.calendarSites.includes('github') ? 'submissions and contributions' : 'submissions';
+  const what = contributionsOnly ? 'contributions' : site === 'all' && github ? 'submissions and contributions' : 'submissions';
   return <section className="card heatmap-card" aria-label="Activity in the last year">
     <div className="heatmap-head">
       <div className="heatmap-facts">
-        <span>{site === 'github' ? 'Contributions' : 'Submissions'} <b>{number(chosen.total)}</b></span>
+        <span>{contributionsOnly ? 'Contributions' : 'Submissions'} in the last year <b>{number(chosen.total)}</b></span>
         <span>Active days <b>{number(chosen.activeDays)}</b></span>
         <span>Max streak <b>{chosen.streak.longest}</b></span>
         <span>Current streak <b>{chosen.streak.current}</b></span>
@@ -170,7 +176,7 @@ function Heatmap({ summary, label }: { summary: NonNullable<CodingProfiles['summ
         <span className="hm-label">{b.label}{b.key.endsWith('-01') ? ` ${String(b.year).slice(2)}` : ''}</span>
       </div>)}</div>
     </div>
-    <div className="heatmap-foot"><span>{site === 'all' ? `From ${summary.calendarSites.map(label).join(', ')}` : `From ${label(site)}`}{summary.calendarSites.includes('github') && site !== 'github' && site === 'all' ? ' (GitHub counts contributions)' : ''}</span>
+    <div className="heatmap-foot"><span>From {site === 'all' ? summary.calendarSites.map(p => (p === 'github' && !contributionsOnly ? `${label(p)} (${number(summary.contributions)} contributions, not submissions)` : label(p))).join(', ') : label(site)}</span>
       <span className="heatmap-legend" aria-hidden="true">Less {[0, 1, 2, 3, 4].map(l => <span key={l} className={`hm l${l}`}/>)} More</span></div>
   </section>;
 }
@@ -285,14 +291,15 @@ function ContestRatings({ data, label }: { data: CodingProfiles; label: (p: Prof
 }
 
 // Figures that only one site has: GitHub repositories, GeeksforGeeks score, LeetCode site ranking.
+const made = (a: ProfileAccount) => (a.submissions === null ? [] : [`${number(a.submissions)} ${a.submissions === 1 ? 'submission' : 'submissions'}`]);
 function AccountDetails({ accounts, label }: { accounts: ProfileAccount[]; label: (p: ProfilePlatform) => string }) {
   const rows = accounts.flatMap(a => {
     if (!a.stats) return [];
     if (a.platform === 'github') { const s = a.stats as GitHubStats; return [{ a, facts: [`${number(s.publicRepos)} public repositories`, `${number(s.stars)} stars`, `${number(s.followers)} followers`], chips: s.topLanguages.map(l => l.language) }]; }
-    if (a.platform === 'gfg') { const s = a.stats as GfgStats; return [{ a, facts: [`${number(s.solved)} solved`, `Score ${number(s.score)}`, `Problem of the day streak ${s.longestStreak} (longest)`], chips: [] }]; }
-    if (a.platform === 'code360') { const s = a.stats as Code360Stats; return [{ a, facts: [`${number(s.coding ?? s.solved)} coding`, ...(s.mcq ? [`${number(s.mcq)} MCQ`] : []), ...(s.level ? [`Level ${s.level}`] : []), `Longest streak ${s.longestStreak}`], chips: [] }]; }
-    if (a.platform === 'leetcode') { const s = a.stats as LeetCodeStats; return [{ a, facts: [`${number(s.solved.all)} solved`, ...(s.ranking ? [`Site ranking #${number(s.ranking)}`] : [])], chips: [] }]; }
-    if (a.platform === 'codeforces') { const s = a.stats as CodeforcesStats; return [{ a, facts: [`${number(s.solved)} solved`, ...(s.capped ? [`from the latest ${number(s.submissionsRead)} submissions`] : [])], chips: [] }]; }
+    if (a.platform === 'gfg') { const s = a.stats as GfgStats; return [{ a, facts: [`${number(s.solved)} solved`, ...made(a), `Score ${number(s.score)}`, `Problem of the day streak ${s.longestStreak} (longest)`], chips: [] }]; }
+    if (a.platform === 'code360') { const s = a.stats as Code360Stats; return [{ a, facts: [`${number(s.coding ?? s.solved)} coding`, ...(s.mcq ? [`${number(s.mcq)} MCQ`] : []), ...made(a), ...(s.level ? [`Level ${s.level}`] : []), `Longest streak ${s.longestStreak}`], chips: [] }]; }
+    if (a.platform === 'leetcode') { const s = a.stats as LeetCodeStats; return [{ a, facts: [`${number(s.solved.all)} solved`, ...made(a), ...(s.ranking ? [`Site ranking #${number(s.ranking)}`] : [])], chips: [] }]; }
+    if (a.platform === 'codeforces') { const s = a.stats as CodeforcesStats; return [{ a, facts: [`${number(s.solved)} solved`, ...(s.capped ? [`from the latest ${number(s.submissionsRead)} submissions`] : made(a))], chips: [] }]; }
     return [];
   });
   if (!rows.length) return null;

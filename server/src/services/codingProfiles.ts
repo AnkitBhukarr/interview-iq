@@ -104,8 +104,8 @@ function calendarFrom(entries: [unknown, unknown][], now: Date): Calendar {
   }
   return calendar;
 }
-// A calendar is extra: when only it fails, the other numbers are still shown.
-async function optional(read: () => Promise<Calendar | undefined>): Promise<Calendar | undefined> {
+// Calendars and submission totals are extra: when only they fail, the other numbers are still shown.
+async function optional<T = Calendar>(read: () => Promise<T | undefined>): Promise<T | undefined> {
   try { return await read(); } catch { return undefined; }
 }
 const HISTORY_POINTS = 200;
@@ -124,7 +124,7 @@ const topList = (counts: Map<string, number>, n: number) => [...counts].filter((
 
 const LEETCODE_QUERY = `query profile($username: String!) {
   matchedUser(username: $username) {
-    profile { ranking } submitStatsGlobal { acSubmissionNum { difficulty count } } submissionCalendar badges { displayName }
+    profile { ranking } submitStatsGlobal { acSubmissionNum { difficulty count } } submitStats { totalSubmissionNum { difficulty submissions } } submissionCalendar badges { displayName }
     tagProblemCounts { advanced { tagName problemsSolved } intermediate { tagName problemsSolved } fundamental { tagName problemsSolved } }
   }
   userContestRanking(username: $username) { rating attendedContestsCount topPercentage }
@@ -160,6 +160,7 @@ async function leetcode(handle: string, now: Date): Promise<LeetCodeStats> {
   const history = ratingHistory(attendedRows.map((c: any) => ({ when: count(c.contest?.startTime) * 1000, rating: c.rating, contest: c.contest?.title, rank: c.ranking })));
   const lastRating = history.length ? history[history.length - 1].rating : null;
   return {
+    submissions: maybe((user.submitStats?.totalSubmissionNum ?? []).find((r: any) => r?.difficulty === 'All')?.submissions ?? null),
     solved: { all: ac.all ?? 0, easy: ac.easy ?? 0, medium: ac.medium ?? 0, hard: ac.hard ?? 0 },
     totals: all.easy ? { easy: all.easy, medium: all.medium ?? 0, hard: all.hard ?? 0 } : null,
     ranking: typeof user.profile?.ranking === 'number' ? user.profile.ranking : null,
@@ -234,7 +235,8 @@ async function codechef(handle: string, now: Date): Promise<CodeChefStats> {
   const daily = /userDailySubmissionsStats\s*=\s*(\[[\s\S]*?\]);/.exec(text);
   if (daily) { try { const rows = JSON.parse(daily[1]); if (Array.isArray(rows)) calendar = calendarFrom(rows.map((r: any) => [r?.date, r?.value]), now); } catch { /* none */ } }
   return { rating, maxRating: ratings.length ? Math.max(...ratings) : null, stars: rating === null ? null : codechefStars(rating), contests: history.length,
-    solved: solvedMatch ? count(solvedMatch[1]) : null, calendar,
+    // The page lists only recent days of submissions, so there is no all-time total.
+    solved: solvedMatch ? count(solvedMatch[1]) : null, submissions: null, calendar,
     history: ratingHistory(history.map(c => ({ when: `${String(c?.end_date ?? '').slice(0, 10)}T00:00:00Z`, rating: c?.rating, contest: c?.name, rank: c?.rank }))) };
 }
 
@@ -274,23 +276,32 @@ async function atcoder(handle: string, now: Date): Promise<AtCoderStats> {
     }
     return calendarFrom(days, now);
   });
+  const submissions = accepted.status === 404 ? 0 : await optional(async () => {
+    await wait(1000);
+    const res = await get(`${endpoints().atcoderProblems}/v3/user/submission_count?user=${h}&from_second=0&to_second=${Math.floor(now.getTime() / 1000)}`);
+    return res.status === 200 ? maybe(res.body?.count ?? null) : null;
+  }) ?? null;
   return { rating, maxRating: ratings.length ? Math.max(...ratings) : null, colour: rating === null ? null : atcoderColour(rating), contests: rated.length,
-    solved: accepted.status === 200 ? maybe(accepted.body?.count) : accepted.status === 404 ? 0 : null, calendar,
+    solved: accepted.status === 200 ? maybe(accepted.body?.count) : accepted.status === 404 ? 0 : null, submissions, calendar,
     history: ratingHistory(rated.map((c: any) => ({ when: c?.EndTime, rating: c?.NewRating, contest: c?.ContestName, rank: c?.Place }))) };
 }
 
 // GeeksforGeeks lists a year of submissions per call. Only date → count pairs are used; any other shape gives no calendar.
-async function gfgCalendar(handle: string, now: Date) {
+// The all-time total adds up every year since the account was made; if any year cannot be read there is no total.
+async function gfgActivity(handle: string, created: unknown, now: Date): Promise<{ calendar?: Calendar; submissions: number | null }> {
   const year = now.getUTCFullYear();
-  const entries: [unknown, unknown][] = [];
-  for (const y of [year - 1, year]) {
+  const read = async (y: number): Promise<[unknown, unknown][]> => {
     const res = await get(`${endpoints().gfgPractice}/api/v1/user/problems/submissions/`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ handle, requestType: 'getYearwiseUserSubmissions', year: String(y), month: '' }) });
     const result = res.body?.result;
-    if (res.status !== 200 || !result || typeof result !== 'object' || Array.isArray(result)) return undefined;
-    entries.push(...Object.entries(result));
-  }
-  return calendarFrom(entries, now);
+    if (res.status !== 200 || !result || typeof result !== 'object' || Array.isArray(result)) throw new Unavailable(res.status);
+    return Object.entries(result);
+  };
+  const recent = await optional(async () => [...await read(year - 1), ...await read(year)]);
+  if (!recent) return { submissions: null };
+  const firstYear = Number(/^(20\d\d)-/.exec(String(created ?? ''))?.[1]);
+  const older = firstYear ? await optional(async () => (await Promise.all(Array.from({ length: Math.max(0, year - 1 - firstYear) }, (_, i) => read(firstYear + i)))).flat()) : undefined;
+  return { calendar: calendarFrom(recent, now), submissions: older ? [...older, ...recent].reduce((sum, [, n]) => sum + count(n), 0) : null };
 }
 async function gfg(handle: string, now: Date): Promise<GfgStats> {
   const { status, body } = await get(`${endpoints().gfg}/api-get/user-profile-info/?handle=${encodeURIComponent(handle)}`);
@@ -298,7 +309,7 @@ async function gfg(handle: string, now: Date): Promise<GfgStats> {
   const d = body?.data;
   if (status !== 200 || !d || typeof d !== 'object') throw new Unavailable(status);
   return { solved: count(d.total_problems_solved), score: count(d.score), monthlyScore: count(d.monthly_score), instituteRank: maybe(d.institute_rank) || null,
-    currentStreak: count(d.pod_solved_current_streak), longestStreak: count(d.pod_solved_longest_streak), calendar: await optional(() => gfgCalendar(handle, now)) };
+    currentStreak: count(d.pod_solved_current_streak), longestStreak: count(d.pod_solved_longest_streak), ...await gfgActivity(handle, d.created_date, now) };
 }
 
 async function hackerrank(handle: string, now: Date): Promise<HackerRankStats> {
@@ -309,12 +320,14 @@ async function hackerrank(handle: string, now: Date): Promise<HackerRankStats> {
   if (profile.status !== 200 || badges.status !== 200 || !Array.isArray(badges.body?.models)) throw new Unavailable(profile.status === 200 ? badges.status : profile.status);
   const models: any[] = badges.body.models;
   const solved = models.filter(b => typeof b?.solved === 'number');
+  // Date → count for every day since the account was made.
+  const daily = days?.status === 200 && days.body && typeof days.body === 'object' && !Array.isArray(days.body) ? Object.entries(days.body) : null;
   return {
     badges: models.filter(b => typeof b?.badge_name === 'string' && count(b.stars) > 0)
       .map(b => ({ name: String(b.badge_name).slice(0, 60), stars: count(b.stars), maxStars: count(b.total_stars) }))
       .sort((a, b) => b.stars - a.stars || a.name.localeCompare(b.name)).slice(0, 8),
     solved: solved.length ? solved.reduce((sum, b) => sum + count(b.solved), 0) : null,
-    calendar: days?.status === 200 && days.body && typeof days.body === 'object' && !Array.isArray(days.body) ? calendarFrom(Object.entries(days.body), now) : undefined,
+    submissions: daily ? daily.reduce((sum, [, n]) => sum + count(n), 0) : null, calendar: daily ? calendarFrom(daily, now) : undefined,
   };
 }
 
@@ -342,7 +355,7 @@ async function code360(handle: string, now: Date): Promise<Code360Stats> {
   });
   const coding = count(problems.total_count);
   return {
-    solved: coding + mcq, coding, mcq, easy: levels.easy ?? 0, moderate: levels.moderate ?? levels.medium ?? 0, hard: levels.hard ?? 0, ninja: levels.ninja ?? 0,
+    solved: coding + mcq, submissions: maybe(data?.total_submission_count ?? null), coding, mcq, easy: levels.easy ?? 0, moderate: levels.moderate ?? levels.medium ?? 0, hard: levels.hard ?? 0, ninja: levels.ninja ?? 0,
     currentStreak: count(streak?.status === 200 ? streak.body?.data?.current_streak : 0), longestStreak: count(streak?.status === 200 ? streak.body?.data?.longest_streak : 0),
     level: typeof user.user_level_name === 'string' ? user.user_level_name.slice(0, 40) : null, calendar,
   };
@@ -440,6 +453,12 @@ export function solvedCount(platform: Platform, stats: PlatformStats | null | un
   if (platform === 'github') return null;
   return (stats as CodeforcesStats | CodeChefStats | AtCoderStats | GfgStats | HackerRankStats | Code360Stats).solved ?? null;
 }
+// Every submission ever made, as the site counts them; null when it does not say. GitHub has contributions, not submissions.
+export function submissionCount(platform: Platform, stats: PlatformStats | null | undefined): number | null {
+  if (!stats || platform === 'github') return null;
+  if (platform === 'codeforces') return (stats as CodeforcesStats).submissionsRead ?? null;
+  return (stats as LeetCodeStats | Code360Stats).submissions ?? null;
+}
 // Days in a row with at least one submission, ending today or yesterday (UTC), and the longest run in the window.
 export function streaks(calendar: Calendar, now: Date) {
   const today = dayKey(now.getTime());
@@ -477,7 +496,7 @@ const PRACTICE: Platform[] = ['gfg', 'code360', 'hackerrank'];
 export function profileView(doc: Pick<ICodingProfile, 'accounts' | 'refreshedAt'> | null, now = new Date()) {
   const list = doc?.accounts ?? [];
   const accounts = list.map(a => ({ id: String(a._id), platform: a.platform, handle: a.handle, status: a.status, url: profileUrl(a.platform, a.handle),
-    stats: withoutCalendar(a.stats), solved: solvedCount(a.platform, a.stats), fetchedAt: a.fetchedAt ?? null, checkedAt: a.checkedAt ?? null }));
+    stats: withoutCalendar(a.stats), solved: solvedCount(a.platform, a.stats), submissions: submissionCount(a.platform, a.stats), fetchedAt: a.fetchedAt ?? null, checkedAt: a.checkedAt ?? null }));
   const nextRefreshAt = doc?.refreshedAt && now.getTime() - new Date(doc.refreshedAt).getTime() < REFRESH_COOLDOWN_MS
     ? new Date(new Date(doc.refreshedAt).getTime() + REFRESH_COOLDOWN_MS) : null;
   if (!list.length) return { accounts, summary: null, stale: false, nextRefreshAt };
@@ -494,6 +513,12 @@ export function profileView(doc: Pick<ICodingProfile, 'accounts' | 'refreshedAt'
   const calendarSites = [...perSite.keys()];
   const total = (c: Calendar) => Object.values(c).reduce((sum, n) => sum + n, 0);
   const activity = [...perSite].map(([platform, c]) => ({ platform, calendar: c, total: total(c), activeDays: Object.keys(c).length, streak: streaks(c, now) }));
+  const contributions = perSite.has('github') ? total(perSite.get('github')!) : 0;
+  // All-time submissions per site, most first. A site is left out, and named, when any of its accounts has no total.
+  const submitters = [...new Set(accounts.filter(a => a.stats && a.platform !== 'github').map(a => a.platform))];
+  const untold = submitters.filter(p => accounts.some(a => a.platform === p && a.stats && a.submissions === null));
+  const submissionSites = submitters.filter(p => !untold.includes(p))
+    .map(p => ({ platform: p, submissions: accounts.filter(a => a.platform === p).reduce((sum, a) => sum + (a.submissions ?? 0), 0) })).sort((a, b) => b.submissions - a.submissions);
   const counted = accounts.filter(a => a.solved !== null);
   const bySite = (sites: Platform[]) => sites.flatMap(p => { const n = counted.filter(a => a.platform === p).reduce((sum, a) => sum + (a.solved ?? 0), 0);
     return counted.some(a => a.platform === p) ? [{ platform: p, solved: n }] : []; });
@@ -519,14 +544,21 @@ export function profileView(doc: Pick<ICodingProfile, 'accounts' | 'refreshedAt'
     const info = contestInfo(a.platform, a.stats);
     if (info) contests.push({ accountId: String(a._id), platform: a.platform, handle: a.handle, ...info });
   }
-  // Accounts stored as links on a site that now has stats (Code360 before December 2026) count as stale too.
-  const stale = list.some(a => SITES[a.platform].stats && (a.status === 'pending' || a.status === 'linked' || !a.checkedAt || now.getTime() - new Date(a.checkedAt).getTime() > STALE_MS));
+  // Accounts stored as links on a site that now has stats (Code360 before December 2026) count as stale too, and so do
+  // stats read before all-time submissions were added.
+  const lacksTotal = (a: Account) => a.status === 'ok' && !!a.stats && a.platform !== 'github' && a.platform !== 'codeforces' && (a.stats as LeetCodeStats).submissions === undefined;
+  const stale = list.some(a => SITES[a.platform].stats && (lacksTotal(a) || a.status === 'pending' || a.status === 'linked' || !a.checkedAt || now.getTime() - new Date(a.checkedAt).getTime() > STALE_MS));
   return {
     accounts,
     summary: {
       problemsSolved: counted.length ? counted.reduce((sum, a) => sum + (a.solved ?? 0), 0) : null,
       solvedOn: [...new Set(counted.map(a => a.platform))], calendarSites,
-      activeDays: Object.keys(calendar).length, streak: streaks(calendar, now), calendar, calendarStart: first, submissions: total(calendar), activity,
+      activeDays: Object.keys(calendar).length, streak: streaks(calendar, now), calendar, calendarStart: first,
+      // The last year: submissions without GitHub, whose contributions are counted apart. allTime covers everything since each account was made.
+      submissions: total(calendar) - contributions, contributions,
+      allTime: { submissions: submissionSites.length ? submissionSites.reduce((sum, s) => sum + s.submissions, 0) : null, sites: submissionSites, without: untold,
+        capped: list.some(a => a.platform === 'codeforces' && (a.stats as CodeforcesStats | null | undefined)?.capped) },
+      activity,
       contestsAttended: contests.reduce((sum, c) => sum + c.contests, 0), contests,
       distribution: { difficulty: difficulty.basic + difficulty.easy + difficulty.medium + difficulty.hard ? difficulty : null, difficultyFrom: [...difficultyFrom],
         competitive: bySite(COMPETITIVE), practice: bySite(PRACTICE) },

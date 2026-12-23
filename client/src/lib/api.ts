@@ -208,10 +208,13 @@ export interface HackerRankStats { badges: { name: string; stars: number; maxSta
 export interface GitHubStats { publicRepos: number; followers: number; stars: number; topLanguages: { language: string; repos: number }[]; joined: string }
 export interface Code360Stats { solved: number; coding: number; mcq: number; easy: number; moderate: number; hard: number; ninja: number; currentStreak: number; longestStreak: number; level: string | null }
 export type AnyProfileStats = LeetCodeStats | CodeforcesStats | CodeChefStats | AtCoderStats | GfgStats | HackerRankStats | GitHubStats | Code360Stats;
-export interface ProfileAccount { id: string; platform: ProfilePlatform; handle: string; status: 'ok' | 'not_found' | 'unavailable' | 'pending' | 'linked'; url: string; stats: AnyProfileStats | null; solved: number | null; fetchedAt: string | null; checkedAt: string | null }
+export interface ProfileAccount { id: string; platform: ProfilePlatform; handle: string; status: 'ok' | 'not_found' | 'unavailable' | 'pending' | 'linked'; url: string; stats: AnyProfileStats | null; solved: number | null; submissions: number | null; fetchedAt: string | null; checkedAt: string | null }
 export interface ProfileSummary {
   problemsSolved: number | null; solvedOn: ProfilePlatform[]; calendarSites: ProfilePlatform[]; activeDays: number; streak: { current: number; longest: number };
-  calendar: Record<string, number>; calendarStart: string; submissions: number; contestsAttended: number;
+  calendar: Record<string, number>; calendarStart: string; contestsAttended: number;
+  // submissions and contributions (GitHub) are the last year; allTime is every submission since the accounts were made.
+  submissions: number; contributions: number;
+  allTime: { submissions: number | null; sites: { platform: ProfilePlatform; submissions: number }[]; without: ProfilePlatform[]; capped: boolean };
   activity: { platform: ProfilePlatform; calendar: Record<string, number>; total: number; activeDays: number; streak: { current: number; longest: number } }[];
   contests: { accountId: string; platform: ProfilePlatform; handle: string; contests: number; rating: number | null; maxRating: number | null }[];
   distribution: { difficulty: { basic?: number; easy: number; medium: number; hard: number } | null; difficultyFrom: ProfilePlatform[]; competitive: { platform: ProfilePlatform; solved: number }[]; practice: { platform: ProfilePlatform; solved: number }[] };
