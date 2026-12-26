@@ -18,6 +18,8 @@ function ago(iso: string) {
   return rtf.format(-Math.round(minutes / 1440), 'day');
 }
 const refreshProfiles = () => api<CodingProfiles>('/coding-profiles/refresh', { method: 'POST', timeoutMs: 90_000 });
+// A label and its number stay on one line.
+const together = (text: string) => text.replace(/ /g, '\u00a0');
 const list = (names: string[]) => new Intl.ListFormat('en').format(names);
 export function SiteMark({ platform }: { platform: ProfilePlatform }) { return <span className={`site-mark ${platform}`} aria-hidden="true">{MARK[platform]}</span>; }
 
@@ -63,23 +65,23 @@ export function ProfilesPage() {
         {s && <div className="cp-metrics">
           <Figure label="Questions solved" value={s.problemsSolved === null ? '—' : number(s.problemsSolved)} note={s.solvedOn.length ? s.solvedOn.map(label).join(' · ') : 'Add a problem-solving site'}/>
           <Figure label="Total submissions" value={s.allTime.submissions === null ? '—' : `${number(s.allTime.submissions)}${s.allTime.capped ? '+' : ''}`}
-            note={[s.allTime.sites.length ? `All time: ${s.allTime.sites.map(x => `${label(x.platform)} ${number(x.submissions)}`).join(' · ')}` : 'No submissions to count yet',
+            note={[s.allTime.sites.length ? `All time: ${s.allTime.sites.map(x => together(`${label(x.platform)} ${number(x.submissions)}`)).join(' · ')}` : 'No submissions to count yet',
               s.allTime.without.length ? `${list(s.allTime.without.map(label))} not included: total not available` : ''].filter(Boolean).join('. ')}/>
           <Figure label="Active days" value={number(s.activeDays)} note={s.calendarSites.length ? `In the last year, across ${s.calendarSites.length} ${s.calendarSites.length === 1 ? 'site' : 'sites'}` : 'No daily activity yet'}/>
-          <Figure label="Contests attended" value={number(s.contestsAttended)} note={s.contests.length ? s.contests.map(c => `${label(c.platform)} ${c.contests}`).join(' · ') : 'No rated contests yet'}/>
+          <Figure label="Contests attended" value={number(s.contestsAttended)} note={s.contests.length ? s.contests.map(c => together(`${label(c.platform)} ${c.contests}`)).join(' · ') : 'No rated contests yet'}/>
         </div>}
         {s && s.calendarSites.length > 0 && <Heatmap summary={s} label={label}/>}
         <RatingChart accounts={data.accounts} label={label}/>
         {s && s.topics.length > 0 && <Topics topics={s.topics}/>}
         {s && s.awards.length > 0 && <section className="card cp-card" aria-label="Badges and awards">
-          <div className="cp-card-head"><h3>Badges and awards</h3><span>{s.awards.length}</span></div>
+          <div className="cp-card-head"><h2>Badges and awards</h2><span>{s.awards.length}</span></div>
           <div className="cp-awards">{s.awards.map((a, i) => <span key={i}><Award size={15}/> {a.name}<small>{label(a.platform)}</small></span>)}</div>
         </section>}
       </div>
       <div className="cp-right">
         {s && <Distribution summary={s} label={label}/>}
         {s && s.contests.length > 0 && <ContestRatings data={data} label={label}/>}
-        <AccountDetails accounts={data.accounts} label={label}/>
+        <SiteExtras accounts={data.accounts} label={label}/>
       </div>
     </div>}
     <p className="profile-footnote">Numbers come from each site's public profile and update by themselves when you open this page, at most once an hour. Codeforces and GitHub have official APIs; LeetCode,
@@ -105,13 +107,14 @@ function StatusIcon({ account, siteLabel }: { account: ProfileAccount; siteLabel
 function AccountsPanel({ data, updating, label, onManage }: { data: CodingProfiles; updating: boolean; label: (p: ProfilePlatform) => string; onManage: () => void }) {
   const latest = data.accounts.map(a => a.fetchedAt).filter((x): x is string => !!x).sort().at(-1);
   return <section className="card cp-accounts" aria-label="Your accounts">
+    <div className="cp-card-head"><h2>Your accounts</h2></div>
     {GROUPS.map(g => {
       const accounts = data.accounts.filter(a => data.sites.find(s => s.id === a.platform)?.group === g.id);
       if (!accounts.length) return null;
       return <div key={g.id} className="cp-accounts-group"><h3>{g.label}</h3>
         <ul>{accounts.map(a => <li key={a.id}>
           <SiteMark platform={a.platform}/>
-          <div><b>{label(a.platform)}</b><span>{a.handle}</span></div>
+          <div><b>{label(a.platform)}</b><span title={a.handle}>{a.handle}</span></div>
           <StatusIcon account={a} siteLabel={label(a.platform)}/>
           <a href={a.url} target="_blank" rel="noreferrer noopener" className="icon-button" aria-label={`Open ${label(a.platform)} profile ${a.handle}`}><ExternalLink size={15}/></a>
         </li>)}</ul>
@@ -177,12 +180,22 @@ function RatingChart({ accounts, label }: { accounts: ProfileAccount[]; label: (
   const rated = accounts.filter(a => historyOf(a).length > 0);
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const chart = useRef<SVGSVGElement>(null);
+  const [W, setW] = useState(640);
+  const shown = rated.length > 0;
+  // Drawn at its real width, so the labels keep their size on every screen.
+  useEffect(() => {
+    if (!chart.current) return;
+    const observer = new ResizeObserver(([entry]) => setW(Math.max(240, Math.round(entry.contentRect.width))));
+    observer.observe(chart.current);
+    return () => observer.disconnect();
+  }, [shown]);
   const account = rated.find(a => a.id === selected) ?? rated[0];
   if (!account) return null;
   const history = historyOf(account);
   const point = history[hover ?? history.length - 1];
   const max = Math.max(...history.map(h => h.rating));
-  const W = 640, H = 230, L = 46, R = 14, T = 14, B = 28;
+  const H = 230, L = 46, R = 14, T = 14, B = 28;
   const times = history.map(h => Date.parse(h.date));
   const t0 = Math.min(...times), t1 = Math.max(...times);
   const lo = Math.floor((Math.min(...history.map(h => h.rating)) - 25) / 50) * 50;
@@ -195,7 +208,7 @@ function RatingChart({ accounts, label }: { accounts: ProfileAccount[]; label: (
   const ticks = [0, 1, 2, 3].map(i => lo + ((hi - lo) * i) / 3);
   const many = rated.filter(a => a.platform === account.platform).length > 1;
   return <section className="card cp-card cp-rating" aria-label="Contest rating">
-    <div className="cp-card-head"><h3>Contest rating</h3>
+    <div className="cp-card-head"><h2>Contest rating</h2>
       {rated.length > 1 && <div className="cp-chips" role="group" aria-label="Choose an account">{rated.map(a => <button key={a.id} type="button" aria-pressed={a.id === account.id}
         className={a.id === account.id ? 'active' : ''} onClick={() => { setSelected(a.id); setHover(null); }}>{label(a.platform)}{rated.filter(b => b.platform === a.platform).length > 1 ? ` · ${a.handle}` : ''}</button>)}</div>}
     </div>
@@ -203,7 +216,7 @@ function RatingChart({ accounts, label }: { accounts: ProfileAccount[]; label: (
       <div><b>{number(point.rating)}</b><span>{hover === null ? 'Current rating' : 'Rating after this contest'}{many ? ` · ${account.handle}` : ''}</span><small>Highest {number(max)}</small></div>
       <div><b className="cp-contest-name">{point.contest || 'Contest'}</b><span>{day(point.date)}{point.rank ? ` · rank ${number(point.rank)}` : ''}</span></div>
     </div>
-    <svg className="cp-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label(account.platform)} rating over ${history.length} contests, now ${history[history.length - 1].rating}, highest ${max}`} onMouseLeave={() => setHover(null)}>
+    <svg ref={chart} className="cp-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label(account.platform)} rating over ${history.length} contests, now ${history[history.length - 1].rating}, highest ${max}`} onMouseLeave={() => setHover(null)}>
       <defs><linearGradient id="cp-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" className="cp-area-top"/><stop offset="1" className="cp-area-bottom"/></linearGradient></defs>
       {ticks.map(t => <g key={t}><line className="cp-grid" x1={L} x2={W - R} y1={y(t)} y2={y(t)}/><text className="cp-axis" x={L - 8} y={y(t) + 4} textAnchor="end">{Math.round(t)}</text></g>)}
       <path d={area} fill="url(#cp-area)"/>
@@ -219,7 +232,7 @@ function RatingChart({ accounts, label }: { accounts: ProfileAccount[]; label: (
 function Topics({ topics }: { topics: { tag: string; count: number }[] }) {
   const top = topics[0]?.count || 1;
   return <section className="card cp-card" aria-label="Topic analysis">
-    <div className="cp-card-head"><h3>Topic analysis</h3><span>Problems solved by topic</span></div>
+    <div className="cp-card-head"><h2>Topic analysis</h2><span>Problems solved by topic</span></div>
     <ul className="cp-topics">{topics.map(t => <li key={t.tag}><span>{t.tag}</span><div className="cp-bar"><i style={{ width: `${Math.max(4, (t.count / top) * 100)}%` }}/></div><b>{number(t.count)}</b></li>)}</ul>
     <p className="cp-source">From LeetCode topic counts and Codeforces problem tags.</p>
   </section>;
@@ -231,7 +244,7 @@ function Donut({ title, note, parts }: { title: string; note: string; parts: Par
   const R = 40, C = 2 * Math.PI * R;
   let offset = 0;
   return <div className="cp-donut">
-    <h4>{title}</h4><span className="cp-donut-note">{note}</span>
+    <h3>{title}</h3><span className="cp-donut-note">{note}</span>
     <div className="cp-donut-body">
       <svg viewBox="0 0 100 100" role="img" aria-label={`${title}: ${parts.map(p => `${p.label} ${p.value}`).join(', ')}`}>
         <circle className="donut-track" cx="50" cy="50" r={R}/>
@@ -253,8 +266,8 @@ function Distribution({ summary, label }: { summary: NonNullable<CodingProfiles[
   const { dsa, competitive } = summary.distribution;
   if (!dsa && !competitive.length) return null;
   return <section className="card cp-card" aria-label="Question distribution">
-    <div className="cp-card-head"><h3>Question distribution</h3></div>
-    {dsa && <Donut title="DSA questions" note={dsa.sites.map(s => `${label(s.platform)} ${number(s.solved)}`).join(' · ')}
+    <div className="cp-card-head"><h2>Question distribution</h2></div>
+    {dsa && <Donut title="DSA questions" note={dsa.sites.map(s => together(`${label(s.platform)} ${number(s.solved)}`)).join(' · ')}
       parts={LEVELS.filter(([key]) => (key !== 'basic' && key !== 'other') || dsa[key] > 0).map(([key, name]) => ({ key, label: name, value: dsa[key], tone: key }))}/>}
     {competitive.length > 0 && <Donut title="Competitive programming" note="Problems solved by site" parts={competitive.map(r => ({ key: r.platform, label: label(r.platform), value: r.solved, tone: `p-${r.platform}` }))}/>}
   </section>;
@@ -271,33 +284,34 @@ function rankText(platform: ProfilePlatform, account?: ProfileAccount) {
 }
 function ContestRatings({ data, label }: { data: CodingProfiles; label: (p: ProfilePlatform) => string }) {
   return <section className="card cp-card" aria-label="Contest ratings">
-    <div className="cp-card-head"><h3>Contest ratings</h3></div>
+    <div className="cp-card-head"><h2>Contest ratings</h2></div>
     <ul className="cp-ratings">{data.summary!.contests.map(c => {
       const account = data.accounts.find(a => a.id === c.accountId);
       const tone = c.platform === 'codeforces' ? `cf-${((account?.stats as CodeforcesStats | null)?.rank ?? '').replace(/ /g, '-')}` : c.platform === 'atcoder' ? `ac-${(account?.stats as AtCoderStats | null)?.colour ?? ''}` : '';
-      return <li key={c.accountId}><SiteMark platform={c.platform}/><div><b>{label(c.platform)}</b><span>{c.handle} · {c.contests} {c.contests === 1 ? 'contest' : 'contests'}</span></div>
+      return <li key={c.accountId}><SiteMark platform={c.platform}/><div><b>{label(c.platform)}</b><span>{c.handle} · {together(`${c.contests} ${c.contests === 1 ? 'contest' : 'contests'}`)}</span></div>
         <div className="cp-rating-value"><b className={tone}>{c.rating === null ? '—' : number(c.rating)}</b><span>{[rankText(c.platform, account), c.maxRating !== null ? `max ${number(c.maxRating)}` : ''].filter(Boolean).join(' · ')}</span></div></li>;
     })}</ul>
   </section>;
 }
 
-// Figures that only one site has: GitHub repositories, GeeksforGeeks score, LeetCode site ranking.
-const made = (a: ProfileAccount) => (a.submissions === null ? [] : [`${number(a.submissions)} ${a.submissions === 1 ? 'submission' : 'submissions'}`]);
-function AccountDetails({ accounts, label }: { accounts: ProfileAccount[]; label: (p: ProfilePlatform) => string }) {
-  const rows = accounts.flatMap(a => {
-    if (!a.stats) return [];
-    if (a.platform === 'github') { const s = a.stats as GitHubStats; return [{ a, facts: [`${number(s.publicRepos)} public repositories`, `${number(s.stars)} stars`, `${number(s.followers)} followers`], chips: s.topLanguages.map(l => l.language) }]; }
-    if (a.platform === 'gfg') { const s = a.stats as GfgStats; return [{ a, facts: [`${number(s.solved)} solved`, ...made(a), `Score ${number(s.score)}`, `Problem of the day streak ${s.longestStreak} (longest)`], chips: [] }]; }
-    if (a.platform === 'code360') { const s = a.stats as Code360Stats; return [{ a, facts: [`${number(s.coding ?? s.solved)} coding`, ...(s.mcq ? [`${number(s.mcq)} MCQ`] : []), ...made(a), ...(s.level ? [`Level ${s.level}`] : []), `Longest streak ${s.longestStreak}`], chips: [] }]; }
-    if (a.platform === 'leetcode') { const s = a.stats as LeetCodeStats; return [{ a, facts: [`${number(s.solved.all)} solved`, ...made(a), ...(s.ranking ? [`Site ranking #${number(s.ranking)}`] : [])], chips: [] }]; }
-    if (a.platform === 'codeforces') { const s = a.stats as CodeforcesStats; return [{ a, facts: [`${number(s.solved)} solved`, ...(s.capped ? [`from the latest ${number(s.submissionsRead)} submissions`] : made(a))], chips: [] }]; }
-    return [];
-  });
+// Figures that only one site has and no other card shows: GitHub repositories, GeeksforGeeks score, LeetCode site ranking.
+function SiteExtras({ accounts, label }: { accounts: ProfileAccount[]; label: (p: ProfilePlatform) => string }) {
+  const extras = (a: ProfileAccount): { facts: string[]; chips?: string[] } => {
+    if (!a.stats) return { facts: [] };
+    if (a.platform === 'github') { const s = a.stats as GitHubStats; return { facts: [`${number(s.publicRepos)} public repositories`, `${number(s.stars)} stars`, `${number(s.followers)} followers`].map(together), chips: s.topLanguages.map(l => l.language) }; }
+    if (a.platform === 'gfg') { const s = a.stats as GfgStats; return { facts: [`Score ${number(s.score)}`, `Longest problem of the day streak ${s.longestStreak}`] }; }
+    if (a.platform === 'code360') { const s = a.stats as Code360Stats; return { facts: [...(s.mcq ? [`${number(s.coding ?? s.solved)} coding, ${number(s.mcq)} MCQ`] : []), ...(s.level ? [`Level ${s.level}`] : []), `Longest streak ${s.longestStreak}`] }; }
+    if (a.platform === 'leetcode') { const s = a.stats as LeetCodeStats; return { facts: s.ranking ? [`Site ranking #${number(s.ranking)}`] : [] }; }
+    if (a.platform === 'codeforces') { const s = a.stats as CodeforcesStats; return { facts: s.capped ? [`Counted from the latest ${number(s.submissionsRead)} submissions`] : [] }; }
+    return { facts: [] };
+  };
+  const rows = accounts.map(a => ({ a, ...extras(a) })).filter(r => r.facts.length > 0);
   if (!rows.length) return null;
-  return <section className="card cp-card" aria-label="Account details">
-    <div className="cp-card-head"><h3>Account details</h3></div>
-    <ul className="cp-details">{rows.map(({ a, facts, chips }) => <li key={a.id}><div className="cp-details-head"><SiteMark platform={a.platform}/><b>{label(a.platform)}</b><span>{a.handle}</span></div>
-      <p>{facts.join(' · ')}</p>{chips.length > 0 && <div className="profile-chips">{chips.map(c => <em key={c}>{c}</em>)}</div>}</li>)}</ul>
+  return <section className="card cp-card" aria-label="More from each site">
+    <div className="cp-card-head"><h2>More from each site</h2></div>
+    {/* The username only where two accounts of one site need telling apart. */}
+    <ul className="cp-extras">{rows.map(({ a, facts, chips }) => <li key={a.id}><SiteMark platform={a.platform}/><div><b>{label(a.platform)}{rows.filter(r => r.a.platform === a.platform).length > 1 && ` · ${a.handle}`}</b>
+      <p>{facts.join(' · ')}</p>{!!chips?.length && <div className="profile-chips">{chips.map(l => <em key={l}>{l}</em>)}</div>}</div></li>)}</ul>
   </section>;
 }
 

@@ -14,8 +14,8 @@ const KIND = { interview: 'Interview', coding: 'Coding', design: 'System design'
 
 // What a student agrees to share; shown with every way of joining.
 function SharingTerms({ text, agreed, onChange }: { text: string; agreed: boolean; onChange: (v: boolean) => void }) {
-  return <div className="sharing-terms"><p><ShieldCheck size={16}/> {text}</p>
-    <label className="check-row"><input type="checkbox" checked={agreed} onChange={e => onChange(e.target.checked)}/> I agree to share this with the organisation</label></div>;
+  return <><p className="sharing-terms"><ShieldCheck size={16}/> {text}</p>
+    <label className="check-row agree-row"><input type="checkbox" checked={agreed} onChange={e => onChange(e.target.checked)}/> I agree to share this with the organisation</label></>;
 }
 
 // Campus (roadmap D1): join a college or placement office, see its assignments, or set one up.
@@ -57,7 +57,7 @@ export function Campus() {
   const studying = data.memberships.filter(m => m.role === 'student');
   const staff = data.memberships.filter(m => m.role !== 'student');
   return <div className="page-enter campus-page">
-    <div className="page-heading"><div><span className="eyebrow"><Building2 size={14}/> CAMPUS</span><h1>Campus</h1>
+    <div className="page-heading"><div><h1>Campus</h1>
       <p>Join your college's placement office to get its assignments, or set one up for your students.</p></div></div>
     {error && <div className="alert error" role="alert">{error}</div>}
     {notice && <div className="alert success" role="status">{notice}</div>}
@@ -92,7 +92,8 @@ export function Campus() {
         <div className="campus-join-fields"><label className="field">Join code<input value={code} onChange={e => setCode(e.target.value.toUpperCase())} required minLength={6} maxLength={12} placeholder="For example K7Q2M9XD" autoComplete="off"/></label>
           <label className="field">Roll number (optional)<input value={roll} onChange={e => setRoll(e.target.value)} maxLength={40}/></label></div>
         <SharingTerms text={data.sharing.text} agreed={agreed} onChange={setAgreed}/>
-        <button className="button primary" disabled={busy || !agreed || code.trim().length < 6}>Join</button>
+        <div className="form-foot"><span id="join-needs">{code.trim().length < 6 ? 'Enter the code your placement office gave you.' : !agreed ? 'Tick the box above to join.' : 'Ready to join.'}</span>
+          <button className="button primary" aria-describedby="join-needs" disabled={busy || !agreed || code.trim().length < 6}>Join</button></div>
       </form></section>
 
     {data.memberships.length > 0 && <section className="card campus-card"><h2><Building2 size={18}/> Your organisations</h2>
@@ -104,8 +105,9 @@ export function Campus() {
 
     <section className="card campus-card"><h2><Plus size={18}/> Set up a placement office</h2>
       <p className="muted">For training and placement officers: create an organisation, import students from a spreadsheet, set assignments and drive-preparation packs, and follow each cohort's readiness. Students choose to join and can leave at any time.</p>
-      <form className="campus-create" onSubmit={e => void create(e)}><label className="field">Organisation name<input value={orgName} onChange={e => setOrgName(e.target.value)} required minLength={2} maxLength={120} placeholder="College or department name"/></label>
-        <button className="button primary" disabled={busy || orgName.trim().length < 2}>Create</button></form>
+      <form className="form-stack" onSubmit={e => void create(e)}><label className="field">Organisation name<input value={orgName} onChange={e => setOrgName(e.target.value)} required minLength={2} maxLength={120} placeholder="College or department name"/></label>
+        <div className="form-foot"><span id="create-needs">{orgName.trim().length < 2 ? 'Enter a name to create the organisation.' : 'You will be its administrator.'}</span>
+          <button className="button primary" aria-describedby="create-needs" disabled={busy || orgName.trim().length < 2}>Create</button></div></form>
     </section>
   </div>;
 }

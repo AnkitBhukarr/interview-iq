@@ -63,7 +63,7 @@ test('a learner adds accounts on many coding sites and sees them together', asyn
   await expect(activity).toContainText(/From GitHub \([\d,]+ contributions, not submissions\), LeetCode, Codeforces, CodeChef, AtCoder, GeeksforGeeks, HackerRank, Code360/);
   // GitHub contributions colour the squares but are not in the number of submissions.
   await expect(activity).toContainText(/Submissions in the last year [\d,]+/);
-  await expect(page.locator('.cp-metrics')).toContainText(/Total submissions[\d,]+All time: .*LeetCode 1,431.*AtCoder 90.*Code360 42.*CodeChef not included/);
+  await expect(page.locator('.cp-metrics')).toContainText(/Total submissions[\d,]+All time: .*LeetCode\s1,431.*AtCoder\s90.*Code360\s42.*CodeChef\snot included/);
   expect(await activity.locator('.hm.l1, .hm.l2, .hm.l3, .hm.l4').count()).toBeGreaterThan(150);
   expect(await activity.locator('.hm-month').count()).toBe(12);
   expect(await page.locator('.heatmap-scroll').evaluate(el => el.scrollLeft + el.clientWidth >= el.scrollWidth - 1)).toBe(true);
@@ -87,7 +87,12 @@ test('a learner adds accounts on many coding sites and sees them together', asyn
   await expect(distribution).toContainText('No level66');
   await expect(distribution).not.toContainText('Practice sites');
   await expect(distribution).toContainText('Medium157');
-  await expect(page.getByRole('region', { name: 'Account details' })).toContainText('30 coding');
+  // Only what no other card shows: no totals or usernames again, and nothing for sites without extra figures.
+  const extras = page.getByRole('region', { name: 'More from each site' });
+  await expect(extras).toContainText('30 coding, 12 MCQ');
+  await expect(extras).not.toContainText('submissions');
+  await expect(extras).not.toContainText('asha_codes');
+  await expect(extras).not.toContainText('Codeforces');
   await expect(page.getByRole('region', { name: 'Topic analysis' })).toContainText('Arrays');
   await expect(page.getByRole('region', { name: 'Badges and awards' })).toContainText('100 Days Badge 2026');
 

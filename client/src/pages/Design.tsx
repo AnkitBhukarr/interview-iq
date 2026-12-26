@@ -23,9 +23,9 @@ export function DesignList() {
   const shown = useMemo(() => (prompts ?? []).filter(p => level === 'All levels' || p.difficulty === level), [prompts, level]);
   if (!prompts) return error ? <div className="alert error" role="alert">{error}</div> : <LoadingScreen/>;
   return <div className="page-enter coding-page design-page">
-    <LabTabs current="design"/>
-    <div className="page-heading"><div><span className="eyebrow"><PencilRuler size={14}/> SYSTEM DESIGN</span><h1>System design board</h1>
+    <div className="page-heading"><div><h1>System design board</h1>
       <p>Draw the architecture for a real-world problem, estimate the load it must handle, then defend it as the interviewer changes the constraints.</p></div></div>
+    <LabTabs current="design"/>
     <div className="coding-intro card">
       <div><Network size={18}/><p><b>Your diagram is read by the app:</b> labelled boxes become components and arrows become connections, so you see exactly what the interviewer sees.</p></div>
       <div><PencilRuler size={18}/><p><b>Capacity estimates are checked with arithmetic,</b> not AI: you see how far off each one is and the formula behind the reference.</p></div>
@@ -34,7 +34,7 @@ export function DesignList() {
     <div className="coding-filters"><label className="field level-field">Difficulty<select value={level} onChange={e => setLevel(e.target.value as typeof LEVELS[number])}>{LEVELS.map(l => <option key={l}>{l}</option>)}</select></label></div>
     <div className="problem-grid">{shown.map(p => <Link key={p.id} to={`/design/${p.id}`} className="card problem-card">
       <div className="problem-card-head"><span className="kind-badge"><Network size={16}/> Design</span>{p.reviewed && <span className="solved-badge"><CheckCircle2 size={14}/> Reviewed</span>}</div>
-      <h3>{p.title}</h3><p className="problem-topics">{p.summary}</p>
+      <h2>{p.title}</h2><p className="problem-topics">{p.summary}</p>
       <div className="problem-card-foot"><span className={`difficulty-chip ${p.difficulty.toLowerCase()}`}>{p.difficulty}</span><span>{p.sessions ? `${p.sessions} ${p.sessions === 1 ? 'attempt' : 'attempts'}` : 'Not attempted'}</span><ChevronRight size={16}/></div>
     </Link>)}</div>
   </div>;

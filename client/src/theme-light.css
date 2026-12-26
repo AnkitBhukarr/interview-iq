@@ -1,12 +1,12 @@
 /* Light theme: hand-tuned surfaces on top of theme-light.generated.css (which follows style.css automatically). */
-:root[data-theme=light]{color-scheme:light}
+:root[data-theme=light]{color-scheme:light;--text:#101013;--text-muted:#55555e;--text-faint:#64646d;--accent:#0c3a97;--warn:#8a5207;--good:#0f7356;--bad:#a3243b}
 :root[data-theme=light] body{background:#f4f5f8}
 :root[data-theme=light] .app-shell{background:radial-gradient(ellipse 1200px 600px at 50% -190px,#e8edfa 0%,#f4f5f8 70%)}
 :root[data-theme=light] .sidebar{background:#ffffff;border-right-color:#e4e6eb}
 :root[data-theme=light] .topbar{background:#ffffffd9;border-bottom-color:#e4e6eb}
-:root[data-theme=light] .card{background:#ffffff;border-color:#e3e5ea;box-shadow:0 1px 2px #0f172a0a,0 8px 24px #0f172a08}
-:root[data-theme=light] .theme-toggle{background:#ffffff;border-color:#dfe2e8;color:#4a4f5a}
-:root[data-theme=light] .theme-toggle:hover{color:#111318;border-color:#c5cad3}
+:root[data-theme=light] .start-bar{background:#ffffff}
+:root[data-theme=light] .skill-marker{background:#0c3a97}
+:root[data-theme=light] .card,:root[data-theme=light] .account-card{background:#ffffff;border-color:#e3e5ea;box-shadow:0 1px 2px #0f172a0a,0 8px 24px #0f172a08}
 /* Activity heatmap: more activity is darker on a light page. */
 :root[data-theme=light] .hm{background:#eceef2}
 :root[data-theme=light] .hm.blank{background:transparent}

@@ -24,7 +24,7 @@ export function WhatsNew() {
   return <section className="card whats-new" aria-label="New in AI interviews">
     <div className="whats-new-head"><div><span className="eyebrow"><Sparkles size={14}/> NEW IN AI INTERVIEWS</span>
       <p className="whats-new-status">{state.accepted ? <><CheckCircle2 size={15}/> AI permission accepted — these are ready to use.</> : state.changed ? 'AI processing changed (voice answers were added). Accept the updated AI permission in setup to keep using these.' : 'Accept AI permission in setup to use these.'}</p></div>
-      <Link to="/interview/new" className="button primary">Start an AI interview <ArrowRight size={16}/></Link></div>
+      <Link to="/interview/new" className="button secondary">Start an AI interview <ArrowRight size={16}/></Link></div>
     <ul className="whats-new-list">{features.map(f => <li key={f.title}><span className="whats-new-icon">{f.icon}</span><div><b>{f.title}</b><p>{f.text}</p></div></li>)}</ul>
     <p className="whats-new-note">Scoring runs on our own server and takes a few minutes after your last answer; you can leave and come back.</p>
   </section>;

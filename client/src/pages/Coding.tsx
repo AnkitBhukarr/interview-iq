@@ -24,9 +24,9 @@ export function CodingList() {
   if (!problems) return error ? <div className="alert error" role="alert">{error}</div> : <LoadingScreen/>;
   const solved = problems.filter(p => p.solved).length;
   return <div className="page-enter coding-page">
-    <LabTabs current="coding"/>
-    <div className="page-heading"><div><span className="eyebrow"><Code2 size={14}/> CODING LAB</span><h1>Coding lab</h1>
+    <div className="page-heading"><div><h1>Coding lab</h1>
       <p>Write code in JavaScript, TypeScript, Python, Java or C++, run it against hidden tests, then explain your approach to the AI interviewer.</p></div></div>
+    <LabTabs current="coding"/>
     {status && !status.runner.ready && <div className="alert warning" role="status"><TriangleAlert size={16}/> {status.runner.configured ? 'The code runner is starting or unavailable right now. You can read problems and write code; running may take a moment or fail until it is back.' : 'Code running is not set up on this server, so problems can be read but not run.'}</div>}
     <div className="coding-intro card">
       <div><ShieldCheck size={18}/><p><b>Test results come from running your code</b>, in a separate sandbox with no network access. No AI decides whether your code passes.</p></div>
@@ -34,12 +34,12 @@ export function CodingList() {
       <div><CheckCircle2 size={18}/><p><b>{solved} of {problems.length}</b> problems solved.</p></div>
     </div>
     <div className="coding-filters">
-      <div className="segmented kind-select" role="group" aria-label="Problem type">{KINDS.map(k => <button key={k.id} type="button" aria-pressed={kind === k.id} className={kind === k.id ? 'active' : ''} onClick={() => setKind(k.id)}>{k.label}</button>)}</div>
+      <div className="field kind-field"><span aria-hidden="true">Problem type</span><div className="segmented kind-select" role="group" aria-label="Problem type">{KINDS.map(k => <button key={k.id} type="button" aria-pressed={kind === k.id} className={kind === k.id ? 'active' : ''} onClick={() => setKind(k.id)}>{k.label}</button>)}</div></div>
       <label className="field level-field">Difficulty<select value={level} onChange={e => setLevel(e.target.value as typeof LEVELS[number])}>{LEVELS.map(l => <option key={l}>{l}</option>)}</select></label>
     </div>
     <div className="problem-grid">{shown.map(p => <Link key={p.id} to={`/coding/${p.id}`} className="card problem-card">
       <div className="problem-card-head"><span className={`kind-badge ${p.kind}`}>{KIND_ICON[p.kind]} {p.kind === 'sql' ? 'SQL' : p.kind === 'debugging' ? 'Debugging' : 'Algorithm'}</span>{p.solved && <span className="solved-badge"><CheckCircle2 size={14}/> Solved</span>}</div>
-      <h3>{p.title}</h3>
+      <h2>{p.title}</h2>
       <p className="problem-topics">{p.topics.join(' · ')}</p>
       <div className="problem-card-foot"><span className={`difficulty-chip ${p.difficulty.toLowerCase()}`}>{p.difficulty}</span><span>{p.submissions ? `${p.submissions} ${p.submissions === 1 ? 'submission' : 'submissions'}` : 'Not attempted'}</span><ChevronRight size={16}/></div>
     </Link>)}</div>

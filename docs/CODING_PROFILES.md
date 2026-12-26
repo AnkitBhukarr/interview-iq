@@ -44,7 +44,8 @@ Three columns on wide screens; two, then one, on smaller ones.
 - **Right:** question distribution: one chart of DSA questions by difficulty from LeetCode, GeeksforGeeks and Code360
   (GeeksforGeeks School and Code360 MCQs as Basic, Moderate as Medium, Ninja as Hard; HackerRank gives no difficulty and
   shows as "No level"), and competitive programming by site. Together they add up to questions solved. Then contest ratings
-  (current and highest) and details only one site has (GitHub languages, GeeksforGeeks score).
+  (current and highest) and "More from each site": details no other card shows (GitHub languages,
+  GeeksforGeeks score).
 
 Days are counted in UTC, as the sites report them.
 

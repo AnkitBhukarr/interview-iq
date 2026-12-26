@@ -21,7 +21,7 @@ test('account settings export, disabled email, password change, session revocati
   await page.getByRole('button',{name:'Change password and sign out'}).click();await expect(page).toHaveURL(/login/);
   await page.getByLabel('Email address').fill(email);await page.getByLabel('Password',{exact:true}).fill('replacement-password');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page).toHaveURL(/dashboard/);
-  await page.goto('/account');await page.getByRole('button',{name:'Revoke this session'}).click();await expect(page).toHaveURL(/login/);
+  await page.goto('/account');await page.getByRole('button',{name:'Revoke session: this session'}).click();await expect(page).toHaveURL(/login/);
   await page.getByLabel('Email address').fill(email);await page.getByLabel('Password',{exact:true}).fill('replacement-password');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page).toHaveURL(/dashboard/);
   await page.goto('/account');await page.getByLabel('Password to delete account').fill('replacement-password');

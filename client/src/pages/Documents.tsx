@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { FileText, Trash2 } from 'lucide-react';
+import { FilePlus2, FileText, Trash2 } from 'lucide-react';
 import { api, type CandidateDocument, type DocumentKind } from '../lib/api';
 import { kindLabel } from '../components/Grounding';
 import { ProjectsSection } from '../components/Projects';
@@ -36,18 +36,18 @@ export function Documents() {
     <p>Paste your resume or a job description to get AI interview questions about your own projects and the role's requirements. Each tailored question shows the line it came from. Upload a project's code for a project-defense interview about your own files and functions.</p>
     {error && <div className="alert error" role="alert">{error}</div>}
     {message && <p role="status">{message}</p>}
-    <section className="account-card"><h2>Add a document</h2>
+    <section className="account-card"><h2><FilePlus2 size={18}/> Add a document</h2>
       <p>Text only, up to {limits.maxChars.toLocaleString()} characters. Remove your phone number, address and anything else you don't want to share: the full text goes to the AI provider when you choose it for an interview.</p>
       <form className="form-stack document-form" onSubmit={save}>
         <div className="segmented document-kind" role="group" aria-label="Document type">{(['resume', 'job_description'] as const).map(k =>
           <button type="button" key={k} aria-pressed={kind === k} className={kind === k ? 'active' : ''} onClick={() => setKind(k)}>{k === 'resume' ? 'Resume' : 'Job description'}</button>)}</div>
         <label className="field">Title<input value={title} onChange={e => setTitle(e.target.value)} required minLength={2} maxLength={80} placeholder={kind === 'resume' ? 'e.g. Resume, October 2026' : 'e.g. Backend engineer at a fintech'}/></label>
         <label className="field">Text<textarea value={text} onChange={e => setText(e.target.value)} required minLength={50} maxLength={limits.maxChars} rows={10} placeholder={kind === 'resume' ? 'Paste your resume text here' : 'Paste the job description here'}/></label>
-        <div className="document-form-foot"><span>{text.length.toLocaleString()} / {limits.maxChars.toLocaleString()}</span>
+        <div className="form-foot"><span>{text.length.toLocaleString()} / {limits.maxChars.toLocaleString()}</span>
           <button className="button primary" disabled={busy || full || text.trim().length < 50 || title.trim().length < 2}>Save {kindLabel(kind)}</button></div>
         {full && <p>You have {limits.maxDocuments} documents, the maximum. Delete one to add another.</p>}
       </form></section>
-    <section className="account-card"><h2>Your documents</h2>
+    <section className={`account-card ${documents && !documents.length ? 'is-empty' : ''}`}><h2><FileText size={18}/> Your documents</h2>
       {!documents ? <p>Loading your documents…</p> : !documents.length ? <p>No documents yet. Once you add one, choose it when you <Link to="/interview/new">set up an AI interview</Link>.</p>
         : <ul className="document-list">{documents.map(doc => <li key={doc.id}>
           <div className="document-row"><FileText size={18} aria-hidden="true"/><div className="document-meta"><b>{doc.title}</b>

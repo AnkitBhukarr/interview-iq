@@ -11,6 +11,8 @@ configured. It sends no content to an AI provider and produces no automated scor
 Users can separately choose AI after reviewing and explicitly accepting the provider
 notice. The checkbox is never preselected. The notice names the provider, endpoint,
 question/evaluator models, data shared, retention limitations and withdrawal behavior.
+The provider, the data shared and the retention limitations are always in view beside the
+checkbox; the models, each kind of content and withdrawal open under "Read the full details".
 No claim of India-only processing, offline service or zero retention is made.
 
 `GET /api/account/ai-consent` returns the current disclosure and grant status.

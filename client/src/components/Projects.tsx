@@ -41,10 +41,11 @@ export function ProjectsSection() {
       <form className="form-stack project-form" onSubmit={upload}>
         <label className="field">Project name<input value={name} onChange={e => setName(e.target.value)} required maxLength={80} placeholder="e.g. Campus chat app"/></label>
         <label className="field">Zip file<input type="file" accept=".zip,application/zip" onChange={e => setFile(e.target.files?.[0] ?? null)} required/></label>
-        <button className="button primary" disabled={busy || full || !file || !name.trim()}>{busy ? 'Reading your code…' : 'Upload project'}</button>
+        <div className="form-foot"><span>One .zip file, up to 8 MB</span>
+          <button className="button primary" disabled={busy || full || !file || !name.trim()}>{busy ? 'Reading your code…' : 'Upload project'}</button></div>
         {full && <p>You have 3 projects, the maximum. Delete one to add another.</p>}
       </form></section>
-    <section className="account-card" aria-label="Your code projects"><h2>Your code projects</h2>
+    <section className={`account-card ${projects && !projects.length ? 'is-empty' : ''}`} aria-label="Your code projects"><h2><FolderGit2 size={18}/> Your code projects</h2>
       {!projects ? <p>Loading your projects…</p> : !projects.length ? <p>No projects yet.</p>
         : <ul className="document-list">{projects.map(p => <li key={p.id}>
           <div className="document-row"><FolderGit2 size={18} aria-hidden="true"/><div className="document-meta"><b><Link to={`/projects/${p.id}`}>{p.name}</Link></b>

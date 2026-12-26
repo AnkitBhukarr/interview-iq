@@ -139,6 +139,6 @@ export function VoiceAnswer({ interviewId, disabled, onTranscript, onBusy }: {
     {state === 'idle' && delivery && <DeliveryNote delivery={delivery}/>}
     {error && <p className="alert error" role="alert">{error}</p>}
     {draft && <div><label>Transcript to shorten<textarea aria-label="Transcript to shorten" value={draft} onChange={e => setDraft(e.target.value)}/></label>
-      <button type="button" className="button" disabled={disabled || !draft.trim()} onClick={() => { if (transcriptCallback.current(draft)) { setDraft(''); setError(''); } }}>Insert edited transcript</button></div>}
+      <button type="button" className="button secondary" disabled={disabled || !draft.trim()} onClick={() => { if (transcriptCallback.current(draft)) { setDraft(''); setError(''); } }}>Insert edited transcript</button></div>}
   </div>;
 }

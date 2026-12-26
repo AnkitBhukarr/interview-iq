@@ -62,12 +62,9 @@ export function Learn() {
       </section>
       <PlanCard plan={data.plan} onSaved={() => void load()}/>
     </div>
-    <div className="section-title space-top"><div><h3>Your skills</h3><p>Each bar shows the estimate on the 0–5 rubric scale and the range it is likely to be in. The range narrows as you practise and widens again after a long break.</p></div></div>
-    <div className="skill-groups">{TYPES.map(type => <section key={type} className="card skill-group" aria-label={`${type} skills`}>
-      <div className="skill-group-head"><h3>{type}</h3><span>{data.readinessByType[type] === null ? 'No estimate yet' : `Readiness ${data.readinessByType[type]}%`}</span></div>
-      {data.skills.filter(s => s.type === type).map(skill => <SkillRow key={skill.id} skill={skill} busy={!!starting} canStart={canStart} onPractise={() => void practise(skill.id)}/>)}
-    </section>)}</div>
-    {data.upcoming.length > 0 && <><div className="section-title space-top"><div><h3>Coming up</h3><p>Spaced retests in the next 7 days</p></div></div>
+    <div className="section-title space-top"><div><h2>Your skills</h2><p>Each bar shows the estimate on the 0–5 rubric scale and the range it is likely to be in. The range narrows as you practise and widens again after a long break.</p></div></div>
+    <div className="skill-groups">{TYPES.map(type => <SkillGroup key={type} type={type} readiness={data.readinessByType[type]} skills={data.skills.filter(s => s.type === type)} disabled={!canStart} onPractise={id => void practise(id)}/>)}</div>
+    {data.upcoming.length > 0 && <><div className="section-title space-top"><div><h2>Coming up</h2><p>Spaced retests in the next 7 days</p></div></div>
       <div className="card upcoming-card"><ul>{data.upcoming.map(u => <li key={u.skillId}><CalendarClock size={15}/> <b>{u.label}</b> <span>{dateLabel(u.due)}</span></li>)}</ul></div></>}
     {report && <ProgressCard report={report}/>}
     <details className="card rubric-guide learn-method"><summary>How estimates and drills work</summary>
@@ -78,21 +75,36 @@ export function Learn() {
   </div>;
 }
 
-function SkillRow({ skill, busy, canStart, onPractise }: { skill: SkillView; busy: boolean; canStart: boolean; onPractise: () => void }) {
-  return <div className="skill-row">
-    <div className="skill-name"><b>{skill.label}</b>{skill.practised ? <span className={`level-chip ${skill.level.toLowerCase().replace(' ', '-')}`}>{skill.level}</span> : <span className="level-chip none">Not practised yet</span>}</div>
+// Every type opens with the same number of skills, so no card is much longer than the others: due retests first,
+// then practised skills, then the rest.
+const SHOWN = 6;
+const rank = (s: SkillView) => !s.practised ? 2 : s.isDue ? 0 : 1;
+function SkillGroup({ type, readiness, skills, disabled, onPractise }: { type: InterviewType; readiness: number | null; skills: SkillView[]; disabled: boolean; onPractise: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  const sorted = [...skills].sort((a, b) => rank(a) - rank(b)); const more = sorted.length - SHOWN;
+  return <section className="card skill-group" aria-label={`${type} skills`}>
+    <div className="skill-group-head"><h3>{type}</h3><span>{readiness === null ? 'No estimate yet' : `Readiness ${readiness}%`}</span></div>
+    <ul className="skill-list">{(all ? sorted : sorted.slice(0, SHOWN)).map(skill => <SkillRow key={skill.id} skill={skill} disabled={disabled} onPractise={() => onPractise(skill.id)}/>)}</ul>
+    {more > 0 && <button type="button" className="button quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer skills' : `Show ${more} more ${type} skills`}</button>}
+  </section>;
+}
+
+// Name and button, bar, details: the same three lines whether or not the skill has been practised.
+function SkillRow({ skill, disabled, onPractise }: { skill: SkillView; disabled: boolean; onPractise: () => void }) {
+  return <li className="skill-row">
+    <b className="skill-name">{skill.label}</b>
+    <button type="button" className="button quiet" disabled={disabled} aria-label={`Practise ${skill.label}`} onClick={onPractise}>Practise <ArrowRight size={14}/></button>
     {skill.practised ? <>
       <div className="skill-bar" role="img" aria-label={`Estimate ${skill.mean.toFixed(1)} of 5, likely between ${skill.lower.toFixed(1)} and ${skill.upper.toFixed(1)}`}>
         <span className="skill-band" style={{ left: `${skill.lower * 20}%`, width: `${(skill.upper - skill.lower) * 20}%` }}/>
         <span className="skill-marker" style={{ left: `${skill.mean * 20}%` }}/>
       </div>
-      <div className="skill-meta"><span>{skill.mean.toFixed(1)} of 5 ({skill.lower.toFixed(1)}–{skill.upper.toFixed(1)})</span>
+      <div className="skill-meta"><span className={`level-chip ${skill.level.toLowerCase().replace(' ', '-')}`}>{skill.level}</span><span>{skill.mean.toFixed(1)} of 5 ({skill.lower.toFixed(1)}–{skill.upper.toFixed(1)})</span>
         {skill.lowConfidence && <span className="low-confidence">Low confidence: practise again to narrow it</span>}
         <span>{skill.isDue ? <b className="due-now">Retest due</b> : `Next retest ${dateLabel(skill.due)}`}</span>
         <Trend points={skill.history}/></div>
-    </> : <div className="skill-meta"><span>No AI-scored answers for this skill yet.</span></div>}
-    <button className="button secondary small-button" disabled={busy || !canStart} onClick={onPractise}>Practise</button>
-  </div>;
+    </> : <><div className="skill-bar" aria-hidden="true"/><div className="skill-meta"><span className="level-chip none">Not practised yet</span></div></>}
+  </li>;
 }
 
 function Trend({ points }: { points: { mean: number }[] }) {
@@ -132,19 +144,19 @@ function PlanCard({ plan, onSaved }: { plan: StudyPlan | null; onSaved: () => vo
     <div className="segmented" role="group" aria-label="Minutes a day">{([10, 20, 30] as const).map(m => <button type="button" key={m} aria-pressed={minutes === m} className={minutes === m ? 'active' : ''} onClick={() => setMinutes(m)}>{m} min</button>)}</div>
     <p className="timing-note">{minutes} minutes a day: {QUESTIONS_FOR[minutes]} per drill.</p>
     {error && <div className="alert error" role="alert">{error}</div>}
-    <div className="plan-actions"><button className="button primary" disabled={busy || !types.length}>Save plan</button>{plan && <button type="button" className="button secondary" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>}</div>
+    <div className="plan-actions"><button className="button secondary" disabled={busy || !types.length}>Save plan</button>{plan && <button type="button" className="button secondary" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>}</div>
   </form>;
 }
 
 function ProgressCard({ report }: { report: ProgressReport }) {
   const change = (c: ProgressReport['gains'][number]) => <li key={c.skillId}><b>{c.label}</b> <span>{c.change > 0 ? '+' : ''}{c.change.toFixed(1)} ({c.from.toFixed(1)} → {c.to.toFixed(1)}{c.sinceFirstPractice ? ', since first practised' : ''})</span></li>;
-  return <><div className="section-title space-top"><div><h3>Progress report</h3><p>The last four weeks, newest first, and the skills that moved most in the last 28 days</p></div></div>
+  return <><div className="section-title space-top"><div><h2>Progress report</h2><p>The last four weeks, newest first, and the skills that moved most in the last 28 days</p></div></div>
     <div className="card progress-card">
       <div className="table-scroll"><table className="report-table"><thead><tr><th scope="col">Week</th><th scope="col">Drills</th><th scope="col">Interviews</th><th scope="col">Average AI score</th></tr></thead>
         <tbody>{report.weeks.map(w => <tr key={w.end}><td>{dateLabel(w.start)} – {dateLabel(w.end)}</td><td>{w.drills}</td><td>{w.interviews}</td><td>{w.averageScore === null ? '—' : `${w.averageScore}/100`}</td></tr>)}</tbody></table></div>
       <div className="change-grid">
-        <div><h4><TrendingUp size={16}/> Biggest gains</h4>{report.gains.length ? <ul>{report.gains.map(change)}</ul> : <p>None yet. Gains show after two or more sessions on a skill.</p>}</div>
-        <div><h4 className="amber"><TrendingDown size={16}/> Needs attention</h4>{report.declines.length ? <ul>{report.declines.map(change)}</ul> : <p>No skill went down.</p>}</div>
+        <div><h3><TrendingUp size={16}/> Biggest gains</h3>{report.gains.length ? <ul>{report.gains.map(change)}</ul> : <p>None yet. Gains show after two or more sessions on a skill.</p>}</div>
+        <div><h3 className="amber"><TrendingDown size={16}/> Needs attention</h3>{report.declines.length ? <ul>{report.declines.map(change)}</ul> : <p>No skill went down.</p>}</div>
       </div>
     </div></>;
 }

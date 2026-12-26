@@ -35,32 +35,32 @@ export function Account() {
   }
   return <div className="account-page"><h1>Account & privacy</h1><p>Manage access, your saved data and AI usage.</p>
     <nav className="account-links" aria-label="Plan and records"><Link className="button secondary" to="/billing">Plan and billing</Link><Link className="button secondary" to="/passport">Skill passport</Link><Link className="button secondary" to="/campus">Campus</Link></nav>
-    {error && <div className="alert error" role="alert">{error} <button className="button" onClick={load}>Retry loading</button></div>}
+    {error && <div className="alert error" role="alert">{error} <button className="button secondary" onClick={load}>Retry loading</button></div>}
     {message && <p role="status">{message}</p>}
     {!loaded ? <p>Loading account settings…</p> : <>
     <section className="account-card"><AIConsent/></section>
     <section className="account-card"><h2>Email verification</h2><p>{user?.email} · {user?.emailVerified ? 'Verified' : 'Not verified'}</p>
       {!emailEnabled && <p>Email delivery is not configured yet. Recovery and verification emails are unavailable.</p>}
-      <button className="button" disabled={busy || !emailEnabled || user?.emailVerified} onClick={() => action('/auth/verification-email')}>Send verification email</button></section>
+      <button className="button secondary" disabled={busy || !emailEnabled || user?.emailVerified} onClick={() => action('/auth/verification-email')}>Send verification email</button></section>
     <section className="account-card"><h2>Active sessions</h2><p>Sessions expire after seven days. Password changes sign out every session.</p>
-      <ul className="session-list">{sessions.map(s => <li key={s.id}><span>{s.current ? 'This session' : 'Other session'} · Started {new Date(s.createdAt).toLocaleString()}</span><button className="button" disabled={busy} onClick={() => action(`/account/sessions/${s.id}`, undefined, s.current, 'DELETE')}>Revoke {s.current ? 'this session' : 'session'}</button></li>)}</ul>
-      <button className="button" disabled={busy} onClick={() => action('/account/revoke-all', undefined, true)}>Sign out all sessions</button></section>
+      <ul className="session-list">{sessions.map(s => <li key={s.id}><span>{s.current ? 'This session' : 'Other session'} · Started {new Date(s.createdAt).toLocaleString()}</span><button className="button secondary" aria-label={`Revoke session: ${s.current ? 'this session' : `other session, started ${new Date(s.createdAt).toLocaleString()}`}`} disabled={busy} onClick={() => action(`/account/sessions/${s.id}`, undefined, s.current, 'DELETE')}>Revoke session</button></li>)}</ul>
+      <button className="button secondary" disabled={busy} onClick={() => action('/account/revoke-all', undefined, true)}>Sign out all sessions</button></section>
     <section className="account-card"><h2>Change password</h2><form className="form-stack" onSubmit={(e:FormEvent) => { e.preventDefault(); void action('/account/password', {currentPassword,newPassword},true); }}>
-      <label className="field">Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label>
-      <label className="field">New password<input type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label>
-      <p>Use at least 8 characters, at most 72 UTF-8 bytes.</p><button className="button primary" disabled={busy}>Change password and sign out</button></form></section>
+      <div className="field-pair"><label className="field">Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label>
+      <label className="field">New password<input type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label></div>
+      <div className="form-foot"><span>Use at least 8 characters, at most 72 UTF-8 bytes.</span><button className="button secondary" disabled={busy}>Change password and sign out</button></div></form></section>
     <section className="account-card"><h2>AI usage · last 30 days</h2><p>{usage?.note}</p>
       {!usage?.rows.length ? <p>No AI attempts recorded.</p> : <ul>{usage.rows.map(row=><li key={row._id}>{row._id === 'started' ? 'Unresolved' : row._id}: {row.attempts} attempts · {row.inputTokens} reported input tokens · {row.outputTokens} reported output tokens · {row.unknownUsage} with unknown usage</li>)}</ul>}<p>Estimated provider cost (USD): {usage?.rows.every(row => typeof row.estimatedCostUsd === 'number') ? usage.rows.reduce((sum,row)=>sum+(row.estimatedCostUsd ?? 0),0).toFixed(6) : 'unavailable'}. Unknown-cost attempts: {usage?.rows.reduce((sum,row)=>sum+(row.unknownCost ?? row.attempts),0) ?? 'unavailable'}. This is a partial estimate, not an invoice; taxes, credits and unreported charges are excluded.</p></section>
     <section className="account-card"><h2>Delivery feedback</h2><p>When you answer by voice, Interview IQ counts your speaking pace and common filler words such as “um” and “basically”, from the transcript and recording length. These counts are never part of your score, no audio is kept, and tone, emotion and accent are not analysed.</p>
       <label className="consent-check"><input type="checkbox" checked={user?.preferences?.deliveryMetrics !== false} disabled={busy} onChange={e => void savePreference(e.target.checked)}/> Measure and show delivery feedback for my voice answers</label>
       <p>Turning this off stops measuring new recordings and hides existing delivery feedback.</p></section>
     <section className="account-card"><SelfReviewSettings/></section>
-    <section className="account-card"><h2>Export your data</h2><p>Download your profile, saved interviews, resumes and job descriptions, and usage records as JSON.</p><a className="button" href="/api/account/export">Download my data</a></section>
+    <section className="account-card"><h2>Export your data</h2><p>Download your profile, saved interviews, resumes and job descriptions, and usage records as JSON.</p><a className="button secondary" href="/api/account/export">Download my data</a></section>
     <section className="account-card"><h2>Delete account</h2><p>Deletion revokes access immediately. Background cleanup removes your profile, interviews, resumes and job descriptions, usage and sessions. Backup copies expire separately; minimal deletion receipts are retained separately to prevent restoration of deleted accounts. Cleanup waits if that safety copy is temporarily unavailable.</p>
       <form className="form-stack" onSubmit={e=>{e.preventDefault(); void action('/account/delete',{password:deletePassword,confirmation},true);}}>
-      <label className="field">Password to delete account<input type="password" autoComplete="current-password" required value={deletePassword} onChange={e=>setDeletePassword(e.target.value)}/></label>
-      <label className="field">Type DELETE<input required pattern="DELETE" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label>
-      <button className="button" disabled={busy || confirmation !== 'DELETE'}>Permanently delete account</button></form></section></>}
+      <div className="field-pair"><label className="field">Password to delete account<input type="password" autoComplete="current-password" required value={deletePassword} onChange={e=>setDeletePassword(e.target.value)}/></label>
+      <label className="field">Type DELETE<input required pattern="DELETE" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label></div>
+      <div className="form-foot"><span>This cannot be undone.</span><button className="button danger" disabled={busy || confirmation !== 'DELETE'}>Permanently delete account</button></div></form></section></>}
   </div>;
 }
 export function AccountRecovery({ verify = false }: {verify?:boolean}) {
